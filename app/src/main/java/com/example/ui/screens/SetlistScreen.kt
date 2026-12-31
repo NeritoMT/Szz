@@ -22,25 +22,42 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,9 +76,11 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.ChartFormat
 import com.example.model.Difficulty
+import com.example.model.GameSettings
 import com.example.model.PlayMode
 import com.example.model.SongBestRecord
 import com.example.model.SongEntry
+import com.example.ui.components.CheatsDialog
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.FretGreen
 import com.example.ui.theme.FretOrange
@@ -85,16 +104,32 @@ fun SetlistScreen(
     selectedSong: SongEntry?,
     selectedDifficulty: Difficulty,
     playMode: PlayMode,
+    settings: GameSettings,
     bestRecordLookup: (String, Difficulty) -> SongBestRecord?,
     onBack: () -> Unit,
     onSelectSong: (SongEntry) -> Unit,
     onSelectDifficulty: (Difficulty) -> Unit,
     onSelectMode: (PlayMode) -> Unit,
+    onUpdateSettings: ((GameSettings) -> GameSettings) -> Unit,
     onImportZip: () -> Unit,
     onImportFolder: () -> Unit,
     onDeleteSong: (SongEntry) -> Unit,
     onStartSong: () -> Unit
 ) {
+    var searchQuery by remember { mutableStateOf("") }
+    var showImportOptions by remember { mutableStateOf(false) }
+    var showCheats by remember { mutableStateOf(false) }
+
+    val filteredSongs = remember(songs, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) songs
+        else songs.filter {
+            it.name.lowercase().contains(q) ||
+                it.artist.lowercase().contains(q) ||
+                it.charter.lowercase().contains(q)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -114,7 +149,7 @@ fun SetlistScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f, fill = false)) {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("setlist_back_btn")) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -126,11 +161,55 @@ fun SetlistScreen(
                     Text(
                         text = stringResource(R.string.setlist_title),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = ElectricCyan.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = "${songs.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ElectricCyan,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val cheatsActive = settings.cheats.hasAnyActive
+                    IconButton(
+                        onClick = { showCheats = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (cheatsActive) NeonGold.copy(alpha = 0.22f) else StageSurface)
+                            .testTag("setlist_cheats_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = stringResource(R.string.cd_cheats),
+                            tint = if (cheatsActive) NeonGold else TextSecondary
+                        )
+                    }
+                    IconButton(
+                        onClick = { showImportOptions = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(StageSurface)
+                            .testTag("setlist_import_options_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = stringResource(R.string.cd_import_options),
+                            tint = ElectricCyan
+                        )
+                    }
                     OutlinedButton(
                         onClick = onImportFolder,
                         shape = RoundedCornerShape(10.dp),
@@ -140,7 +219,11 @@ fun SetlistScreen(
                     ) {
                         Icon(Icons.Default.FolderOpen, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Carpeta", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        Text(
+                            text = if (settings.scanSubfolders) "Carpeta+" else "Carpeta",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary
+                        )
                     }
                     OutlinedButton(
                         onClick = onImportZip,
@@ -165,24 +248,87 @@ fun SetlistScreen(
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Left Pane: Song list
-                LazyColumn(
+                // Left Pane: Search + Song list
+                Column(
                     modifier = Modifier
                         .weight(0.54f)
                         .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 12.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(songs, key = { it.id }) { song ->
-                        val isSelected = song.id == selectedSong?.id
-                        val best = bestRecordLookup(song.id, selectedDifficulty)
-                            ?: song.availableDifficulties.mapNotNull { bestRecordLookup(song.id, it) }.maxByOrNull { it.highScore }
-                        SongListRow(
-                            song = song,
-                            isSelected = isSelected,
-                            bestRecord = best,
-                            onClick = { onSelectSong(song) }
+                    if (songs.size > 4 || searchQuery.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            placeholder = {
+                                Text(
+                                    text = stringResource(R.string.search_songs_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextMuted
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Default.Search, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+                            },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = stringResource(R.string.cd_clear_search),
+                                            tint = TextSecondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = ElectricCyan,
+                                unfocusedBorderColor = StageSurfaceBorder,
+                                focusedContainerColor = StageSurface,
+                                unfocusedContainerColor = StageSurface.copy(alpha = 0.8f),
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary,
+                                cursorColor = ElectricCyan
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("setlist_search_input")
                         )
+                    }
+
+                    if (filteredSongs.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Sin resultados para \"$searchQuery\"",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 12.dp)
+                        ) {
+                            items(filteredSongs, key = { it.id }) { song ->
+                                val isSelected = song.id == selectedSong?.id
+                                val best = bestRecordLookup(song.id, selectedDifficulty)
+                                    ?: song.availableDifficulties.mapNotNull { bestRecordLookup(song.id, it) }.maxByOrNull { it.highScore }
+                                SongListRow(
+                                    song = song,
+                                    isSelected = isSelected,
+                                    bestRecord = best,
+                                    onClick = { onSelectSong(song) }
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -218,6 +364,164 @@ fun SetlistScreen(
                 }
             }
         }
+
+        if (showImportOptions) {
+            ImportOptionsDialog(
+                settings = settings,
+                onDismiss = { showImportOptions = false },
+                onUpdateSettings = onUpdateSettings,
+                onChooseFolder = {
+                    showImportOptions = false
+                    onImportFolder()
+                },
+                onChooseZip = {
+                    showImportOptions = false
+                    onImportZip()
+                }
+            )
+        }
+
+        if (showCheats) {
+            CheatsDialog(
+                settings = settings,
+                onDismiss = { showCheats = false },
+                onUpdateSettings = onUpdateSettings
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImportOptionsDialog(
+    settings: GameSettings,
+    onDismiss: () -> Unit,
+    onUpdateSettings: ((GameSettings) -> GameSettings) -> Unit,
+    onChooseFolder: () -> Unit,
+    onChooseZip: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = StageSurface,
+        titleContentColor = ElectricCyan,
+        textContentColor = TextPrimary,
+        title = {
+            Text(
+                text = stringResource(R.string.dialog_import_title),
+                style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 1.sp)
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.dialog_import_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+                ImportToggleRow(
+                    title = stringResource(R.string.label_scan_subfolders),
+                    subtitle = stringResource(R.string.desc_scan_subfolders),
+                    checked = settings.scanSubfolders,
+                    onCheckedChange = { c -> onUpdateSettings { it.copy(scanSubfolders = c) } }
+                )
+                ImportToggleRow(
+                    title = stringResource(R.string.label_skip_duplicates),
+                    subtitle = stringResource(R.string.desc_skip_duplicates),
+                    checked = settings.skipDuplicates,
+                    onCheckedChange = { c -> onUpdateSettings { it.copy(skipDuplicates = c) } }
+                )
+                ImportToggleRow(
+                    title = stringResource(R.string.label_import_covers),
+                    subtitle = stringResource(R.string.desc_import_covers),
+                    checked = settings.importCovers,
+                    onCheckedChange = { c -> onUpdateSettings { it.copy(importCovers = c) } }
+                )
+                if (settings.scanSubfolders) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.label_max_depth),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "${settings.maxSubfolderDepth} niveles",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ElectricCyan
+                            )
+                        }
+                        Slider(
+                            value = settings.maxSubfolderDepth.toFloat(),
+                            onValueChange = { v -> onUpdateSettings { it.copy(maxSubfolderDepth = v.roundToInt().coerceIn(1, 8)) } },
+                            valueRange = 1f..8f,
+                            steps = 6,
+                            colors = SliderDefaults.colors(
+                                thumbColor = ElectricCyan,
+                                activeTrackColor = ElectricCyan,
+                                inactiveTrackColor = StageSurfaceBorder
+                            )
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onChooseFolder,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("dialog_choose_folder_btn")
+                    ) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.btn_choose_folder), style = MaterialTheme.typography.labelLarge)
+                    }
+                    OutlinedButton(
+                        onClick = onChooseZip,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, NeonMagenta.copy(alpha = 0.8f)),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("dialog_choose_zip_btn")
+                    ) {
+                        Icon(Icons.Default.UploadFile, contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.btn_choose_zip), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.height(48.dp)) {
+                Text(stringResource(R.string.btn_close), style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun ImportToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = TextPrimary)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

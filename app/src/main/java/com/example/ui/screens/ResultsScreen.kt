@@ -117,7 +117,22 @@ fun ResultsScreen(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
-                    } else if (result.isNewHighScore) {
+                    }
+                    if (result.cheatsUsed) {
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = NeonGold.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, NeonGold.copy(alpha = 0.7f))
+                        ) {
+                            Text(
+                                text = stringResource(R.string.badge_results_cheated),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = NeonGold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    } else if (!result.fullCombo && result.isNewHighScore) {
                         Spacer(Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(8.dp),

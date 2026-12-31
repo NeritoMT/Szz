@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -25,7 +26,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -37,6 +42,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,8 +71,10 @@ import com.example.model.GameSettings
 import com.example.model.PlayMode
 import com.example.model.defaultKeyBindings
 import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.FretRed
 import com.example.ui.theme.LaneColors
 import com.example.ui.theme.NeonGold
+import com.example.ui.theme.NeonMagenta
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.StageSurface
 import com.example.ui.theme.StageSurfaceBorder
@@ -80,13 +88,17 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     settings: GameSettings,
+    importedSongCount: Int,
     initialTab: Int,
     onBack: () -> Unit,
     onUpdateSettings: ((GameSettings) -> GameSettings) -> Unit,
-    onApplyFullscreen: (Boolean) -> Unit
+    onApplyFullscreen: (Boolean) -> Unit,
+    onImportFolder: () -> Unit,
+    onImportZip: () -> Unit,
+    onClearImported: () -> Unit
 ) {
-    var tab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
-    val tabs = listOf("Jugabilidad", "Hitbox", "Audio y Calibración", "Teclado")
+    var tab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
+    val tabs = listOf("Juego", "Hitbox", "Audio", "Teclado", "Biblioteca")
 
     Box(
         modifier = Modifier
@@ -148,7 +160,8 @@ fun SettingsScreen(
                     0 -> GameplaySettingsTab(settings, onUpdateSettings, onApplyFullscreen)
                     1 -> HitboxSettingsTab(settings, onUpdateSettings)
                     2 -> CalibrationAndAudioTab(settings, onUpdateSettings)
-                    else -> KeyboardBindingsTab(settings, onUpdateSettings)
+                    3 -> KeyboardBindingsTab(settings, onUpdateSettings)
+                    else -> LibrarySettingsTab(settings, importedSongCount, onUpdateSettings, onImportFolder, onImportZip, onClearImported)
                 }
             }
         }
@@ -581,5 +594,136 @@ private fun ToggleRow(
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun LibrarySettingsTab(
+    settings: GameSettings,
+    importedSongCount: Int,
+    onUpdateSettings: ((GameSettings) -> GameSettings) -> Unit,
+    onImportFolder: () -> Unit,
+    onImportZip: () -> Unit,
+    onClearImported: () -> Unit
+) {
+    var showConfirmClear by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        ToggleRow(
+            title = stringResource(R.string.label_scan_subfolders),
+            subtitle = stringResource(R.string.desc_scan_subfolders),
+            checked = settings.scanSubfolders,
+            onCheckedChange = { c -> onUpdateSettings { it.copy(scanSubfolders = c) } }
+        )
+        ToggleRow(
+            title = stringResource(R.string.label_skip_duplicates),
+            subtitle = stringResource(R.string.desc_skip_duplicates),
+            checked = settings.skipDuplicates,
+            onCheckedChange = { c -> onUpdateSettings { it.copy(skipDuplicates = c) } }
+        )
+        ToggleRow(
+            title = stringResource(R.string.label_import_covers),
+            subtitle = stringResource(R.string.desc_import_covers),
+            checked = settings.importCovers,
+            onCheckedChange = { c -> onUpdateSettings { it.copy(importCovers = c) } }
+        )
+        if (settings.scanSubfolders) {
+            LabeledSlider(
+                label = stringResource(R.string.label_max_depth),
+                valueText = "${settings.maxSubfolderDepth} niveles",
+                value = settings.maxSubfolderDepth.toFloat(),
+                range = 1f..8f,
+                onChange = { v -> onUpdateSettings { it.copy(maxSubfolderDepth = v.roundToInt().coerceIn(1, 8)) } }
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Button(
+                onClick = onImportFolder,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                modifier = Modifier.height(48.dp).testTag("library_import_folder_btn")
+            ) {
+                Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.btn_choose_folder), style = MaterialTheme.typography.labelLarge)
+            }
+            OutlinedButton(
+                onClick = onImportZip,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, NeonMagenta.copy(alpha = 0.8f)),
+                modifier = Modifier.height(48.dp).testTag("library_import_zip_btn")
+            ) {
+                Icon(Icons.Default.UploadFile, contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.btn_choose_zip), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "Importadas: $importedSongCount",
+                style = MaterialTheme.typography.labelMedium,
+                color = TextSecondary
+            )
+            OutlinedButton(
+                onClick = { showConfirmClear = true },
+                enabled = importedSongCount > 0,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, if (importedSongCount > 0) FretRed.copy(alpha = 0.7f) else StageSurfaceBorder),
+                modifier = Modifier.height(48.dp).testTag("library_clear_btn")
+            ) {
+                Icon(
+                    Icons.Default.DeleteOutline,
+                    contentDescription = null,
+                    tint = if (importedSongCount > 0) FretRed else TextMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(R.string.btn_clear_library),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (importedSongCount > 0) FretRed else TextMuted
+                )
+            }
+        }
+    }
+
+    if (showConfirmClear) {
+        AlertDialog(
+            onDismissRequest = { showConfirmClear = false },
+            containerColor = StageSurface,
+            titleContentColor = FretRed,
+            textContentColor = TextPrimary,
+            title = { Text(stringResource(R.string.confirm_clear_title)) },
+            text = { Text(stringResource(R.string.confirm_clear_body), color = TextSecondary) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirmClear = false
+                        onClearImported()
+                    },
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text(stringResource(R.string.btn_clear_library), color = FretRed, style = MaterialTheme.typography.labelLarge)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showConfirmClear = false },
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text(stringResource(R.string.btn_cancel), color = TextSecondary, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        )
     }
 }

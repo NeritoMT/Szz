@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -44,6 +45,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +78,7 @@ import com.example.game.HudSnapshot
 import com.example.model.GameSettings
 import com.example.model.Judgment
 import com.example.model.PlayMode
+import com.example.ui.components.CheatsDialog
 import com.example.ui.components.HighwayCanvas
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.JudgeGood
@@ -107,6 +113,8 @@ fun GameplayScreen(
     onExitToSetlist: () -> Unit,
     onUpdateSettings: ((GameSettings) -> GameSettings) -> Unit
 ) {
+    var showCheats by remember { mutableStateOf(false) }
+
     // Frame loop strictly synchronized to hardware audio clock (never frame counting!)
     LaunchedEffect(session, isPaused) {
         if (isPaused) return@LaunchedEffect
@@ -389,11 +397,27 @@ fun GameplayScreen(
         ) {
             // Left: Song info, Progress bar & Rock Meter
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = session.song.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = session.song.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary
+                    )
+                    if (settings.cheats.hasAnyActive) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = NeonGold.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, NeonGold.copy(alpha = 0.7f))
+                        ) {
+                            Text(
+                                text = if (settings.cheats.autoplay) "AUTO" else stringResource(R.string.badge_cheats_active),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = NeonGold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
                 // Progress track
                 Box(
                     modifier = Modifier
@@ -635,6 +659,19 @@ fun GameplayScreen(
                                 Text(stringResource(R.string.btn_resume), style = MaterialTheme.typography.labelLarge)
                             }
                             OutlinedButton(
+                                onClick = { showCheats = true },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, if (settings.cheats.hasAnyActive) NeonGold else StageSurfaceBorder),
+                                modifier = Modifier.height(48.dp).testTag("pause_cheats_btn")
+                            ) {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = stringResource(R.string.cd_cheats),
+                                    tint = if (settings.cheats.hasAnyActive) NeonGold else TextPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            OutlinedButton(
                                 onClick = onRestart,
                                 shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(1.dp, StageSurfaceBorder),
@@ -654,6 +691,14 @@ fun GameplayScreen(
                     }
                 }
             }
+        }
+
+        if (showCheats) {
+            CheatsDialog(
+                settings = settings,
+                onDismiss = { showCheats = false },
+                onUpdateSettings = onUpdateSettings
+            )
         }
     }
 }

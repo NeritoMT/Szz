@@ -30,12 +30,13 @@ class RhythmAudioEngine {
     private var synthGuitarPcm: ShortArray? = null
     private var synthSampleRate: Int = BuiltInSongLibrary.SAMPLE_RATE
     private var synthTotalFrames: Int = 0
-    @Volatile private var synthCursorFrame: Int = 0
+    @Volatile private var synthCursorFrame: Double = 0.0
     @Volatile private var synthStreamThread: Thread? = null
     @Volatile private var synthStopRequested: Boolean = false
-    @Volatile private var synthPlaybackBaseFrame: Long = 0L
+    @Volatile private var synthPlaybackBaseFrame: Double = 0.0
     @Volatile private var synthHeadOffsetFrames: Long = 0L
     @Volatile private var synthStartNano: Long = 0L
+    @Volatile private var synthRateAtStart: Float = 1.0f
 
     private val stemPlayers = mutableListOf<Pair<String, MediaPlayer>>()
     private var masterPlayer: MediaPlayer? = null
@@ -61,10 +62,11 @@ class RhythmAudioEngine {
         this.synthSampleRate = stems.sampleRate
         this.synthBackingPcm = stems.backingPcm
         this.synthGuitarPcm = stems.guitarPcm
-        this.synthTotalFrames = stems.backingPcm.size
-        this.synthCursorFrame = 0
-        this.synthPlaybackBaseFrame = 0L
+        this.synthTotalFrames = minOf(stems.backingPcm.size, stems.guitarPcm.size)
+        this.synthCursorFrame = 0.0
+        this.synthPlaybackBaseFrame = 0.0
         this.synthHeadOffsetFrames = 0L
+        this.synthRateAtStart = settings.cheats.songSpeed.coerceIn(0.5f, 1.5f)
         this.pausedPositionSec = 0.0
         this.guitarActiveGain = 1.0f
 
@@ -115,6 +117,7 @@ class RhythmAudioEngine {
             this.durationSec = maxOf(this.durationSec, maxDurMs / 1000.0)
         }
         applyVolumes()
+        applyPlaybackSpeed()
         return true
     }
 
@@ -163,7 +166,8 @@ class RhythmAudioEngine {
             synthStopRequested = false
             synthStartNano = nowNano
             synthHeadOffsetFrames = (track.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
-            synthPlaybackBaseFrame = synthCursorFrame.toLong()
+            synthPlaybackBaseFrame = synthCursorFrame
+            synthRateAtStart = currentSettings.cheats.songSpeed.coerceIn(0.5f, 1.5f)
             runCatching { track.play() }
             startSynthPumpThread(track)
         } else if (isUsingFallbackClock) {
@@ -173,6 +177,7 @@ class RhythmAudioEngine {
             stemPlayers.forEach { (_, mp) ->
                 runCatching { mp.start() }
             }
+            applyPlaybackSpeed()
             lastAnchorAudioMs = masterPlayer?.currentPosition?.toLong() ?: (pausedPositionSec * 1000.0).toLong()
             lastAnchorNano = nowNano
             lastSyncCheckNano = nowNano
@@ -188,26 +193,31 @@ class RhythmAudioEngine {
 
         synthStreamThread = thread(start = true, name = "FretPulseAudioMix", priority = Thread.MAX_PRIORITY - 1) {
             while (!synthStopRequested && isPlaying) {
-                val cursor = synthCursorFrame
-                if (cursor >= synthTotalFrames) {
+                var pos = synthCursorFrame
+                if (pos >= synthTotalFrames) {
                     break
                 }
-                val toWrite = (synthTotalFrames - cursor).coerceAtMost(chunkFrames)
                 val s = currentSettings
+                val speed = s.cheats.songSpeed.coerceIn(0.5f, 1.5f).toDouble()
                 val master = s.masterVolume.coerceIn(0f, 1f)
                 val backGain = master * s.songStemVolume.coerceIn(0f, 1f)
                 val gtrGain = master * s.guitarStemVolume.coerceIn(0f, 1f) * guitarActiveGain
 
-                for (i in 0 until toWrite) {
-                    val mixed = (back[cursor + i] * backGain) + (gtr[cursor + i] * gtrGain)
-                    mixBuf[i] = mixed.toInt().coerceIn(-32767, 32767).toShort()
+                var count = 0
+                while (count < chunkFrames && pos < synthTotalFrames) {
+                    val idx = pos.toInt().coerceIn(0, synthTotalFrames - 1)
+                    val mixed = (back[idx] * backGain) + (gtr[idx] * gtrGain)
+                    mixBuf[count] = mixed.toInt().coerceIn(-32767, 32767).toShort()
+                    pos += speed
+                    count++
                 }
-                val written = runCatching { track.write(mixBuf, 0, toWrite) }.getOrDefault(-1)
+                if (count == 0) break
+                val written = runCatching { track.write(mixBuf, 0, count) }.getOrDefault(-1)
                 if (written <= 0) {
                     if (synthStopRequested || !isPlaying) break
                     Thread.yield()
                 } else {
-                    synthCursorFrame = cursor + written
+                    synthCursorFrame = (synthCursorFrame + written * speed).coerceAtMost(synthTotalFrames.toDouble())
                 }
             }
         }
@@ -231,7 +241,7 @@ class RhythmAudioEngine {
             runCatching { synthTrack?.pause() }
             runCatching { synthTrack?.flush() }
             // Keep synthCursorFrame aligned to exact heard position
-            synthCursorFrame = (pausedPositionSec * synthSampleRate).toInt().coerceIn(0, synthTotalFrames)
+            synthCursorFrame = (pausedPositionSec * synthSampleRate).coerceIn(0.0, synthTotalFrames.toDouble())
         } else if (!isUsingFallbackClock) {
             stemPlayers.forEach { (_, mp) ->
                 runCatching { if (mp.isPlaying) mp.pause() }
@@ -244,8 +254,8 @@ class RhythmAudioEngine {
         pausedPositionSec = 0.0
         guitarActiveGain = 1.0f
         if (isUsingSynth) {
-            synthCursorFrame = 0
-            synthPlaybackBaseFrame = 0L
+            synthCursorFrame = 0.0
+            synthPlaybackBaseFrame = 0.0
             synthHeadOffsetFrames = 0L
             runCatching {
                 synthTrack?.stop()
@@ -262,6 +272,7 @@ class RhythmAudioEngine {
             lastAnchorNano = System.nanoTime()
         }
         applyVolumes()
+        applyPlaybackSpeed()
     }
 
     fun setGuitarMuted(muted: Boolean) {
@@ -275,9 +286,33 @@ class RhythmAudioEngine {
     }
 
     fun updateSettings(settings: GameSettings) {
+        val prevSpeed = currentSettings.cheats.songSpeed
         currentSettings = settings
         if (!isUsingSynth && !isUsingFallbackClock) {
             applyVolumes()
+            if (abs(settings.cheats.songSpeed - prevSpeed) > 0.01f) {
+                applyPlaybackSpeed()
+            }
+        } else if (isUsingSynth && isPlaying && abs(settings.cheats.songSpeed - prevSpeed) > 0.01f) {
+            val posSec = getPositionSeconds()
+            synthPlaybackBaseFrame = (posSec * synthSampleRate).coerceIn(0.0, synthTotalFrames.toDouble())
+            synthHeadOffsetFrames = synthTrack?.let { it.playbackHeadPosition.toLong() and 0xFFFFFFFFL } ?: 0L
+            synthRateAtStart = settings.cheats.songSpeed.coerceIn(0.5f, 1.5f)
+            synthStartNano = System.nanoTime()
+        }
+    }
+
+    private fun applyPlaybackSpeed() {
+        val speed = currentSettings.cheats.songSpeed.coerceIn(0.5f, 1.5f)
+        for ((_, mp) in stemPlayers) {
+            runCatching {
+                val params = mp.playbackParams
+                params.speed = speed
+                mp.playbackParams = params
+                if (!isPlaying && mp.isPlaying) {
+                    mp.pause()
+                }
+            }
         }
     }
 
@@ -301,19 +336,21 @@ class RhythmAudioEngine {
     fun getPositionSeconds(): Double {
         if (!isPlaying) return pausedPositionSec
         if (isUsingFallbackClock) {
+            val speed = currentSettings.cheats.songSpeed.coerceIn(0.5f, 1.5f).toDouble()
             val elapsedMs = ((System.nanoTime() - lastAnchorNano) / 1_000_000L).coerceAtLeast(0L)
-            return ((lastAnchorAudioMs + elapsedMs) / 1000.0).coerceIn(0.0, durationSec + 2.0)
+            return ((lastAnchorAudioMs + elapsedMs * speed) / 1000.0).coerceIn(0.0, durationSec + 2.0)
         }
         return if (isUsingSynth) {
             val track = synthTrack ?: return pausedPositionSec
             val headFrames = (track.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
             val playedSinceStart = (headFrames - synthHeadOffsetFrames).coerceAtLeast(0L)
-            val hwSec = (synthPlaybackBaseFrame + playedSinceStart).toDouble() / synthSampleRate.coerceAtLeast(1)
+            val speed = synthRateAtStart.coerceIn(0.5f, 1.5f).toDouble()
+            val hwSec = (synthPlaybackBaseFrame + playedSinceStart * speed) / synthSampleRate.coerceAtLeast(1)
             // Guard against emulators whose AudioTrack head lags at 0 on first frames
             if (playedSinceStart == 0L && synthStartNano > 0L) {
                 val wallSec = (System.nanoTime() - synthStartNano) / 1_000_000_000.0
                 if (wallSec > 0.25) {
-                    val est = (synthPlaybackBaseFrame.toDouble() / synthSampleRate) + wallSec
+                    val est = (synthPlaybackBaseFrame / synthSampleRate) + (wallSec * speed)
                     return est.coerceIn(0.0, durationSec + 2.0)
                 }
             }

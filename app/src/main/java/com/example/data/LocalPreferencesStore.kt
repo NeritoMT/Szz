@@ -2,9 +2,11 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.model.CheatSettings
 import com.example.model.Difficulty
 import com.example.model.GameSettings
 import com.example.model.KeyBindings
+import com.example.model.NoteModifier
 import com.example.model.PlayMode
 import com.example.model.SongBestRecord
 import com.example.model.defaultKeyBindings
@@ -45,6 +47,20 @@ class LocalPreferencesStore(context: Context) {
             selectedDifficulty = runCatching {
                 Difficulty.valueOf(prefs.getString("selected_diff", defaults.selectedDifficulty.name) ?: defaults.selectedDifficulty.name)
             }.getOrDefault(defaults.selectedDifficulty),
+            scanSubfolders = prefs.getBoolean("import_scan_subfolders", defaults.scanSubfolders),
+            skipDuplicates = prefs.getBoolean("import_skip_duplicates", defaults.skipDuplicates),
+            importCovers = prefs.getBoolean("import_covers", defaults.importCovers),
+            maxSubfolderDepth = prefs.getInt("import_max_depth", defaults.maxSubfolderDepth).coerceIn(1, 8),
+            cheats = CheatSettings(
+                autoplay = prefs.getBoolean("cheat_autoplay", false),
+                infiniteStarPower = prefs.getBoolean("cheat_inf_sp", false),
+                wideWindow = prefs.getBoolean("cheat_wide_window", false),
+                mirrorLanes = prefs.getBoolean("cheat_mirror", false),
+                noteModifier = runCatching {
+                    NoteModifier.valueOf(prefs.getString("cheat_note_mod", NoteModifier.NONE.name) ?: NoteModifier.NONE.name)
+                }.getOrDefault(NoteModifier.NONE),
+                songSpeed = prefs.getFloat("cheat_song_speed", 1.0f).coerceIn(0.5f, 1.5f)
+            ),
             keyBindings = KeyBindings(
                 fretCodes = frets,
                 strumUpCode = prefs.getInt("key_strum_up", defKeys.strumUpCode),
@@ -71,6 +87,16 @@ class LocalPreferencesStore(context: Context) {
             putFloat("vol_drums", s.drumsStemVolume)
             putBoolean("immersive", s.immersiveFullscreen)
             putString("selected_diff", s.selectedDifficulty.name)
+            putBoolean("import_scan_subfolders", s.scanSubfolders)
+            putBoolean("import_skip_duplicates", s.skipDuplicates)
+            putBoolean("import_covers", s.importCovers)
+            putInt("import_max_depth", s.maxSubfolderDepth.coerceIn(1, 8))
+            putBoolean("cheat_autoplay", s.cheats.autoplay)
+            putBoolean("cheat_inf_sp", s.cheats.infiniteStarPower)
+            putBoolean("cheat_wide_window", s.cheats.wideWindow)
+            putBoolean("cheat_mirror", s.cheats.mirrorLanes)
+            putString("cheat_note_mod", s.cheats.noteModifier.name)
+            putFloat("cheat_song_speed", s.cheats.songSpeed.coerceIn(0.5f, 1.5f))
             s.keyBindings.fretCodes.forEachIndexed { idx, code -> putInt("key_fret_$idx", code) }
             putInt("key_strum_up", s.keyBindings.strumUpCode)
             putInt("key_strum_down", s.keyBindings.strumDownCode)

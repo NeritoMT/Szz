@@ -17,22 +17,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -143,11 +149,13 @@ class MainActivity : ComponentActivity() {
                                     selectedSong = selectedSong,
                                     selectedDifficulty = uiState.selectedDifficulty,
                                     playMode = uiState.settings.playMode,
+                                    settings = uiState.settings,
                                     bestRecordLookup = { id, diff -> viewModel.bestRecordFor(id, diff) },
                                     onBack = { viewModel.navigateTo(AppScreen.MENU) },
                                     onSelectSong = viewModel::selectSong,
                                     onSelectDifficulty = viewModel::selectDifficulty,
                                     onSelectMode = viewModel::togglePlayMode,
+                                    onUpdateSettings = viewModel::updateSettings,
                                     onImportZip = {
                                         zipPicker.launch(arrayOf("*/*"))
                                     },
@@ -192,10 +200,14 @@ class MainActivity : ComponentActivity() {
 
                             AppScreen.SETTINGS -> SettingsScreen(
                                 settings = uiState.settings,
+                                importedSongCount = uiState.songs.count { !it.isBuiltIn },
                                 initialTab = uiState.settingsInitialTab,
                                 onBack = { viewModel.navigateTo(AppScreen.MENU) },
                                 onUpdateSettings = viewModel::updateSettings,
-                                onApplyFullscreen = { applyImmersiveMode(it) }
+                                onApplyFullscreen = { applyImmersiveMode(it) },
+                                onImportFolder = { folderPicker.launch(null) },
+                                onImportZip = { zipPicker.launch(arrayOf("*/*")) },
+                                onClearImported = viewModel::clearImportedSongs
                             )
                         }
 
@@ -209,18 +221,44 @@ class MainActivity : ComponentActivity() {
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
                                     color = StageSurface,
-                                    tonalElevation = 6.dp
+                                    tonalElevation = 6.dp,
+                                    modifier = Modifier.width(380.dp)
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(horizontal = 32.dp, vertical = 24.dp),
+                                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 22.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        CircularProgressIndicator(color = ElectricCyan)
+                                        if (uiState.loadingTotal > 0) {
+                                            val frac = (uiState.loadingCurrent.toFloat() / uiState.loadingTotal.toFloat()).coerceIn(0f, 1f)
+                                            LinearProgressIndicator(
+                                                progress = { frac },
+                                                color = ElectricCyan,
+                                                trackColor = Color.White.copy(alpha = 0.14f),
+                                                modifier = Modifier.fillMaxWidth().height(8.dp)
+                                            )
+                                        } else {
+                                            CircularProgressIndicator(color = ElectricCyan)
+                                        }
                                         Spacer(Modifier.height(14.dp))
                                         Text(
                                             text = uiState.loadingMessage.ifEmpty { "Cargando..." },
-                                            style = MaterialTheme.typography.titleMedium
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
+                                        if (uiState.canCancelLoading) {
+                                            Spacer(Modifier.height(8.dp))
+                                            TextButton(
+                                                onClick = viewModel::cancelImport,
+                                                modifier = Modifier.height(48.dp)
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.btn_cancel),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = ElectricCyan
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

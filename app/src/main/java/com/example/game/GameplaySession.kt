@@ -4,10 +4,12 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.graphics.Color
 import com.example.model.BeatLine
 import com.example.model.ChartNote
+import com.example.model.CheatSettings
 import com.example.model.Difficulty
 import com.example.model.GameResult
 import com.example.model.GameSettings
 import com.example.model.Judgment
+import com.example.model.NoteModifier
 import com.example.model.NoteType
 import com.example.model.ParsedChart
 import com.example.model.PlayMode
@@ -41,9 +43,12 @@ class GameplaySession(
     val song: SongEntry,
     val chart: ParsedChart,
     val difficulty: Difficulty,
-    val notes: List<ChartNote>,
+    private val rawNotes: List<ChartNote>,
     var settings: GameSettings
 ) {
+    var notes: List<ChartNote> = applyCheatsToNotes(rawNotes, settings.cheats)
+        private set
+
     companion object {
         const val PERFECT_WINDOW_SEC = 0.055
         const val GOOD_WINDOW_SEC = 0.105
@@ -53,6 +58,38 @@ class GameplaySession(
         const val NOTE_STATE_HIT = 1
         const val NOTE_STATE_MISSED = 2
         private const val PARTICLE_POOL_SIZE = 128
+
+        fun mirrorLaneMask(mask: Int): Int {
+            var out = 0
+            for (lane in 0..4) {
+                if ((mask and (1 shl lane)) != 0) {
+                    out = out or (1 shl (4 - lane))
+                }
+            }
+            return out
+        }
+
+        fun applyCheatsToNotes(source: List<ChartNote>, cheats: CheatSettings): List<ChartNote> {
+            val needMirror = cheats.mirrorLanes
+            val mod = cheats.noteModifier
+            if (!needMirror && mod == NoteModifier.NONE) return source
+
+            return source.map { n ->
+                val newMask = if (needMirror && !n.isOpen) mirrorLaneMask(n.laneMask) else n.laneMask
+                val newDurs = if (needMirror && !n.isOpen) {
+                    FloatArray(5) { i -> n.laneDurationsSec[4 - i] }
+                } else {
+                    n.laneDurationsSec
+                }
+                val newType = when (mod) {
+                    NoteModifier.NONE -> n.type
+                    NoteModifier.ALL_TAPS -> NoteType.TAP
+                    NoteModifier.ALL_HOPO -> NoteType.HOPO
+                    NoteModifier.ALL_STRUMS -> NoteType.STRUM
+                }
+                n.copy(laneMask = newMask, laneDurationsSec = newDurs, type = newType)
+            }
+        }
     }
 
     val noteStates = IntArray(notes.size)
@@ -82,6 +119,17 @@ class GameplaySession(
     var goodCount: Int = 0
     var okCount: Int = 0
     var missCount: Int = 0
+    var cheatsUsed: Boolean = settings.cheats.isScoreAssisting
+
+    private val windowScale: Double
+        get() = if (settings.cheats.wideWindow) 1.65 else 1.0
+
+    private val perfectWindow: Double get() = PERFECT_WINDOW_SEC * windowScale
+    private val goodWindow: Double get() = GOOD_WINDOW_SEC * windowScale
+    private val okWindow: Double get() = OK_WINDOW_SEC * windowScale
+    private val missAfter: Double get() = MISS_AFTER_SEC * windowScale
+
+    private val autoplayLaneUntil = DoubleArray(5) { -1.0 }
 
     // Live input state
     val lanePressed = BooleanArray(5)
@@ -148,8 +196,21 @@ class GameplaySession(
         else -> FretOpen
     }
 
+    fun applyLiveSettings(newSettings: GameSettings) {
+        val prevMirror = settings.cheats.mirrorLanes
+        val prevMod = settings.cheats.noteModifier
+        settings = newSettings
+        if (newSettings.cheats.isScoreAssisting) {
+            cheatsUsed = true
+        }
+        if (prevMirror != newSettings.cheats.mirrorLanes || prevMod != newSettings.cheats.noteModifier) {
+            notes = applyCheatsToNotes(rawNotes, newSettings.cheats)
+        }
+    }
+
     fun reset(newSettings: GameSettings) {
         settings = newSettings
+        notes = applyCheatsToNotes(rawNotes, newSettings.cheats)
         noteStates.fill(NOTE_STATE_PENDING)
         noteHeld.fill(false)
         noteSustainFinished.fill(false)
@@ -159,6 +220,7 @@ class GameplaySession(
         particleWriteIdx = 0
         lanePressed.fill(false)
         laneFlash.fill(0f)
+        autoplayLaneUntil.fill(-1.0)
         openFlash = 0f
         strumFlash = 0f
         lastHitNoteTime = -10.0
@@ -171,12 +233,13 @@ class GameplaySession(
         combo = 0
         maxCombo = 0
         rockMeter = 0.62f
-        starPower = 0.0f
-        isStarPowerActive = false
+        starPower = if (newSettings.cheats.infiniteStarPower) 1.0f else 0.0f
+        isStarPowerActive = newSettings.cheats.infiniteStarPower
         perfectCount = 0
         goodCount = 0
         okCount = 0
         missCount = 0
+        cheatsUsed = newSettings.cheats.isScoreAssisting
         lastJudgment = null
         lastJudgmentTimeSec = -10.0
         judgmentSeq = 0
@@ -222,11 +285,28 @@ class GameplaySession(
             }
         }
 
-        // Star power drain
-        if (isStarPowerActive) {
+        if (settings.cheats.isScoreAssisting) {
+            cheatsUsed = true
+        }
+
+        // Star power cheat or normal drain
+        if (settings.cheats.infiniteStarPower) {
+            starPower = 1.0f
+            isStarPowerActive = true
+        } else if (isStarPowerActive) {
             starPower = (starPower - dtSec / 9.5f).coerceAtLeast(0f)
             if (starPower <= 0f) {
                 isStarPowerActive = false
+            }
+        }
+
+        val autoplay = settings.cheats.autoplay
+        if (autoplay) {
+            for (l in 0..4) {
+                if (autoplayLaneUntil[l] >= 0.0 && chartTimeSec > autoplayLaneUntil[l]) {
+                    lanePressed[l] = false
+                    autoplayLaneUntil[l] = -1.0
+                }
             }
         }
 
@@ -237,7 +317,11 @@ class GameplaySession(
         while (scanStartIdx < notes.size && notes[scanStartIdx].timeSec + notes[scanStartIdx].durationSec + 0.5 < chartTimeSec) {
             val n = notes[scanStartIdx]
             if (noteStates[scanStartIdx] == NOTE_STATE_PENDING) {
-                registerMiss(scanStartIdx)
+                if (autoplay) {
+                    completeHit(scanStartIdx, 0.0, lastCenterX, lastHitY, lastLaneWidthAtHit)
+                } else {
+                    registerMiss(scanStartIdx)
+                }
             }
             noteHeld[scanStartIdx] = false
             scanStartIdx++
@@ -248,12 +332,25 @@ class GameplaySession(
             val n = notes[idx]
             if (n.timeSec > chartTimeSec + 0.5) break
             val state = noteStates[idx]
-            if (state == NOTE_STATE_PENDING && chartTimeSec - n.timeSec > MISS_AFTER_SEC) {
+            if (autoplay && state == NOTE_STATE_PENDING && chartTimeSec >= n.timeSec) {
+                if (n.isOpen) {
+                    strumFlash = 1f
+                } else {
+                    val holdUntil = n.timeSec + n.durationSec.coerceAtLeast(0.09)
+                    for (l in 0..4) {
+                        if (n.hasLane(l)) {
+                            lanePressed[l] = true
+                            autoplayLaneUntil[l] = maxOf(autoplayLaneUntil[l], holdUntil)
+                        }
+                    }
+                }
+                completeHit(idx, 0.0, lastCenterX, lastHitY, lastLaneWidthAtHit)
+            } else if (!autoplay && state == NOTE_STATE_PENDING && chartTimeSec - n.timeSec > missAfter) {
                 registerMiss(idx)
             } else if (state == NOTE_STATE_HIT && noteHeld[idx] && n.hasSustain) {
                 val endTime = n.timeSec + n.durationSec
-                val stillHolding = if (n.isOpen) {
-                    true // Open sustain holds cleanly until end
+                val stillHolding = if (n.isOpen || autoplay) {
+                    true
                 } else {
                     isMaskHeld(n.laneMask)
                 }
@@ -272,7 +369,7 @@ class GameplaySession(
             idx++
         }
 
-        if (!settings.noFail && rockMeter <= 0.0f && !isFailed) {
+        if (!settings.noFail && !autoplay && rockMeter <= 0.0f && !isFailed) {
             isFailed = true
         }
 
@@ -313,7 +410,7 @@ class GameplaySession(
         if (idx >= 0) {
             val note = notes[idx]
             val delta = abs(note.timeSec - chartTimeSec)
-            if (delta <= OK_WINDOW_SEC) {
+            if (delta <= okWindow) {
                 completeHit(idx, note.timeSec - chartTimeSec, hitLineX, hitLineY, highwayWidthAtHit / 5f)
             }
         }
@@ -329,10 +426,10 @@ class GameplaySession(
         var idx = scanStartIdx
         while (idx < notes.size) {
             val n = notes[idx]
-            if (n.timeSec > chartTimeSec + OK_WINDOW_SEC) break
+            if (n.timeSec > chartTimeSec + okWindow) break
             if (noteStates[idx] == NOTE_STATE_PENDING) {
                 val d = abs(n.timeSec - chartTimeSec)
-                if (d <= OK_WINDOW_SEC && d < bestAbsDelta) {
+                if (d <= okWindow && d < bestAbsDelta) {
                     val matches = if (n.isOpen) {
                         heldMask == 0
                     } else if (n.isChord) {
@@ -378,11 +475,11 @@ class GameplaySession(
         var idx = scanStartIdx
         while (idx < notes.size) {
             val n = notes[idx]
-            if (n.timeSec > chartTimeSec + OK_WINDOW_SEC) break
+            if (n.timeSec > chartTimeSec + okWindow) break
             if (noteStates[idx] == NOTE_STATE_PENDING) {
                 val d = abs(n.timeSec - chartTimeSec)
                 val matches = n.isOpen || n.hasLane(lane)
-                if (matches && d <= OK_WINDOW_SEC && d < bestAbsDelta) {
+                if (matches && d <= okWindow && d < bestAbsDelta) {
                     bestAbsDelta = d
                     bestIdx = idx
                 }
@@ -412,11 +509,11 @@ class GameplaySession(
         var idx = scanStartIdx
         while (idx < notes.size) {
             val n = notes[idx]
-            if (n.timeSec > chartTimeSec + OK_WINDOW_SEC) break
+            if (n.timeSec > chartTimeSec + okWindow) break
             if (noteStates[idx] == NOTE_STATE_PENDING && !n.isOpen && !n.isChord) {
                 val eligible = n.type == NoteType.TAP || (n.type == NoteType.HOPO && combo > 0)
                 val d = abs(n.timeSec - chartTimeSec)
-                if (eligible && d <= OK_WINDOW_SEC && n.hasLane(lane) && (heldMask == n.laneMask || (heldMask and n.laneMask) != 0)) {
+                if (eligible && d <= okWindow && n.hasLane(lane) && (heldMask == n.laneMask || (heldMask and n.laneMask) != 0)) {
                     completeHit(idx, n.timeSec - chartTimeSec, hitLineX, hitLineY, laneWidthAtHit)
                     return
                 }
@@ -429,8 +526,8 @@ class GameplaySession(
         val note = notes[idx]
         val absDelta = abs(signedDeltaSec)
         val judgment = when {
-            absDelta <= PERFECT_WINDOW_SEC -> Judgment.PERFECT
-            absDelta <= GOOD_WINDOW_SEC -> Judgment.GOOD
+            absDelta <= perfectWindow -> Judgment.PERFECT
+            absDelta <= goodWindow -> Judgment.GOOD
             else -> Judgment.OK
         }
 
@@ -499,7 +596,7 @@ class GameplaySession(
         var idx = scanStartIdx
         while (idx < notes.size) {
             val n = notes[idx]
-            if (n.timeSec > chartTimeSec + OK_WINDOW_SEC) break
+            if (n.timeSec > chartTimeSec + okWindow) break
             if (noteStates[idx] == NOTE_STATE_PENDING && filter(n)) {
                 val d = abs(n.timeSec - chartTimeSec)
                 if (d < bestAbs) {
@@ -571,7 +668,8 @@ class GameplaySession(
             stars = stars,
             fullCombo = !isFailed && missCount == 0 && notes.isNotEmpty(),
             failed = isFailed,
-            isNewHighScore = isNewHighScore
+            isNewHighScore = isNewHighScore,
+            cheatsUsed = cheatsUsed
         )
     }
 

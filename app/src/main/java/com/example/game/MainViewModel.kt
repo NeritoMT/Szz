@@ -59,6 +59,9 @@ data class UiState(
     val bestRecords: Map<String, SongBestRecord> = emptyMap(),
     val isLoading: Boolean = false,
     val loadingMessage: String = "",
+    val loadingCurrent: Int = 0,
+    val loadingTotal: Int = 0,
+    val canCancelLoading: Boolean = false,
     val statusMessage: String? = null,
     val isPaused: Boolean = false,
     val hud: HudSnapshot = HudSnapshot(),
@@ -76,6 +79,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _activeSession = MutableStateFlow<GameplaySession?>(null)
     val activeSession: StateFlow<GameplaySession?> = _activeSession.asStateFlow()
+
+    @Volatile
+    private var importCancelRequested = false
 
     init {
         val loadedSettings = prefs.loadSettings()
@@ -136,14 +142,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun togglePlayMode(mode: PlayMode) {
         updateSettings { it.copy(playMode = mode) }
-        _activeSession.value?.let { it.settings = _uiState.value.settings }
     }
 
     fun updateSettings(transform: (GameSettings) -> GameSettings) {
         val updated = transform(_uiState.value.settings)
         prefs.saveSettings(updated)
         audioEngine.updateSettings(updated)
-        _activeSession.value?.settings = updated
+        _activeSession.value?.applyLiveSettings(updated)
         _uiState.value = _uiState.value.copy(settings = updated)
     }
 
@@ -151,54 +156,119 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(statusMessage = null)
     }
 
+    fun cancelImport() {
+        importCancelRequested = true
+        _uiState.value = _uiState.value.copy(loadingMessage = "Cancelando importación...")
+    }
+
     fun importZip(uri: Uri) {
+        importCancelRequested = false
+        val opts = SongImporter.ImportOptions.fromSettings(_uiState.value.settings)
+        val snapshot = _uiState.value.songs
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, loadingMessage = "Importando paquete .zip...")
-            val result = withContext(Dispatchers.IO) { SongImporter.importZip(getApplication(), uri) }
-            when (result) {
-                is SongImporter.ImportResult.Success -> {
-                    val all = _uiState.value.songs.filterNot { it.id == result.song.id } + result.song
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        songs = all,
-                        selectedSongId = result.song.id,
-                        selectedDifficulty = pickValidDifficulty(result.song, _uiState.value.selectedDifficulty),
-                        screen = AppScreen.SETLIST,
-                        statusMessage = "Canción añadida: ${result.song.name}"
-                    )
-                }
-                is SongImporter.ImportResult.Error -> {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        statusMessage = result.messageEs
-                    )
-                }
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                loadingMessage = "Extrayendo paquete .zip...",
+                loadingCurrent = 0,
+                loadingTotal = 0,
+                canCancelLoading = true
+            )
+            val result = withContext(Dispatchers.IO) {
+                SongImporter.importZip(
+                    context = getApplication(),
+                    uri = uri,
+                    options = opts,
+                    existingSongs = snapshot,
+                    isCancelled = { importCancelRequested },
+                    onProgress = { p ->
+                        _uiState.value = _uiState.value.copy(
+                            loadingMessage = p.messageEs,
+                            loadingCurrent = p.current,
+                            loadingTotal = p.total
+                        )
+                    }
+                )
             }
+            handleBatchImportResult(result)
         }
     }
 
     fun importFolder(treeUri: Uri) {
+        importCancelRequested = false
+        val opts = SongImporter.ImportOptions.fromSettings(_uiState.value.settings)
+        val snapshot = _uiState.value.songs
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, loadingMessage = "Leyendo carpeta Clone Hero...")
-            val result = withContext(Dispatchers.IO) { SongImporter.importFolder(getApplication(), treeUri) }
-            when (result) {
-                is SongImporter.ImportResult.Success -> {
-                    val all = _uiState.value.songs.filterNot { it.id == result.song.id } + result.song
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        songs = all,
-                        selectedSongId = result.song.id,
-                        selectedDifficulty = pickValidDifficulty(result.song, _uiState.value.selectedDifficulty),
-                        screen = AppScreen.SETLIST,
-                        statusMessage = "Canción añadida: ${result.song.name}"
-                    )
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                loadingMessage = if (opts.scanSubfolders) "Buscando canciones en subcarpetas..." else "Leyendo carpeta Clone Hero...",
+                loadingCurrent = 0,
+                loadingTotal = 0,
+                canCancelLoading = true
+            )
+            val result = withContext(Dispatchers.IO) {
+                SongImporter.importFolder(
+                    context = getApplication(),
+                    treeUri = treeUri,
+                    options = opts,
+                    existingSongs = snapshot,
+                    isCancelled = { importCancelRequested },
+                    onProgress = { p ->
+                        _uiState.value = _uiState.value.copy(
+                            loadingMessage = p.messageEs,
+                            loadingCurrent = p.current,
+                            loadingTotal = p.total
+                        )
+                    }
+                )
+            }
+            handleBatchImportResult(result)
+        }
+    }
+
+    private fun handleBatchImportResult(result: SongImporter.BatchImportResult) {
+        when (result) {
+            is SongImporter.BatchImportResult.Success -> {
+                val builtIns = _uiState.value.songs.filter { it.isBuiltIn }
+                val importedById = _uiState.value.songs
+                    .filter { !it.isBuiltIn }
+                    .associateBy { it.id }
+                    .toMutableMap()
+                for (s in result.imported) {
+                    importedById[s.id] = s
                 }
-                is SongImporter.ImportResult.Error -> {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        statusMessage = result.messageEs
-                    )
-                }
+                val all = builtIns + importedById.values.sortedBy { it.name.lowercase() }
+                val targetSong = result.imported.firstOrNull()
+                    ?: all.firstOrNull { it.id == _uiState.value.selectedSongId }
+                    ?: all.firstOrNull()
+
+                val parts = mutableListOf<String>()
+                if (result.imported.isNotEmpty()) parts.add("Importadas: ${result.imported.size}")
+                if (result.skippedCount > 0) parts.add("Omitidas: ${result.skippedCount}")
+                if (result.failedCount > 0) parts.add("Errores: ${result.failedCount}")
+                val prefix = if (result.cancelled) "Cancelado · " else ""
+                val msg = prefix + parts.joinToString(" · ").ifEmpty { "Sin cambios en la biblioteca" }
+
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    loadingCurrent = 0,
+                    loadingTotal = 0,
+                    canCancelLoading = false,
+                    songs = all,
+                    selectedSongId = targetSong?.id,
+                    selectedDifficulty = targetSong?.let { pickValidDifficulty(it, _uiState.value.selectedDifficulty) }
+                        ?: _uiState.value.selectedDifficulty,
+                    screen = AppScreen.SETLIST,
+                    statusMessage = msg
+                )
+            }
+            is SongImporter.BatchImportResult.Error -> {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    loadingCurrent = 0,
+                    loadingTotal = 0,
+                    canCancelLoading = false,
+                    statusMessage = result.messageEs
+                )
             }
         }
     }
@@ -215,6 +285,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 selectedDifficulty = next?.let { pickValidDifficulty(it, _uiState.value.selectedDifficulty) }
                     ?: _uiState.value.selectedDifficulty,
                 statusMessage = "Canción eliminada"
+            )
+        }
+    }
+
+    fun clearImportedSongs() {
+        viewModelScope.launch {
+            val removed = withContext(Dispatchers.IO) { SongImporter.deleteAllImported(getApplication()) }
+            val builtIns = _uiState.value.songs.filter { it.isBuiltIn }
+            val next = builtIns.firstOrNull()
+            _uiState.value = _uiState.value.copy(
+                songs = builtIns,
+                selectedSongId = next?.id,
+                selectedDifficulty = next?.let { pickValidDifficulty(it, _uiState.value.selectedDifficulty) }
+                    ?: _uiState.value.selectedDifficulty,
+                statusMessage = if (removed > 0) "Se eliminaron $removed canciones importadas" else "No hay canciones importadas"
             )
         }
     }
@@ -271,7 +356,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 song = song,
                 chart = chart,
                 difficulty = difficulty,
-                notes = notes,
+                rawNotes = notes,
                 settings = currentSettings
             )
             session.durationSec = maxOf(chart.durationSec, audioEngine.getDurationSeconds())
@@ -362,7 +447,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         audioEngine.release()
 
         val tempRes = session.buildResult(isNewHighScore = false)
-        val isNewBest = if (!tempRes.failed) {
+        val isNewBest = if (!tempRes.failed && !tempRes.cheatsUsed) {
             prefs.saveBestRecord(
                 SongBestRecord(
                     songId = session.song.id,

@@ -26,6 +26,39 @@ enum class NoteType {
     TAP
 }
 
+enum class NoteModifier(val labelEs: String) {
+    NONE("Normal"),
+    ALL_TAPS("Solo Tap"),
+    ALL_HOPO("Solo HOPO"),
+    ALL_STRUMS("Solo Rasgueo")
+}
+
+data class CheatSettings(
+    val autoplay: Boolean = false,
+    val infiniteStarPower: Boolean = false,
+    val wideWindow: Boolean = false,
+    val mirrorLanes: Boolean = false,
+    val noteModifier: NoteModifier = NoteModifier.NONE,
+    val songSpeed: Float = 1.0f
+) {
+    val hasAnyActive: Boolean
+        get() = autoplay ||
+            infiniteStarPower ||
+            wideWindow ||
+            mirrorLanes ||
+            noteModifier != NoteModifier.NONE ||
+            kotlin.math.abs(songSpeed - 1.0f) > 0.01f
+
+    /** Score-assisting cheats pause personal high-score saving (Clone Hero fair-play rule). */
+    val isScoreAssisting: Boolean
+        get() = autoplay ||
+            infiniteStarPower ||
+            wideWindow ||
+            noteModifier == NoteModifier.ALL_TAPS ||
+            noteModifier == NoteModifier.ALL_HOPO ||
+            songSpeed < 0.99f
+}
+
 enum class Judgment(val labelEs: String, val points: Int, val rockDelta: Float) {
     PERFECT("PERFECTO", 100, 0.028f),
     GOOD("BIEN", 65, 0.015f),
@@ -308,7 +341,8 @@ data class GameResult(
     val stars: Int,
     val fullCombo: Boolean,
     val failed: Boolean,
-    val isNewHighScore: Boolean
+    val isNewHighScore: Boolean,
+    val cheatsUsed: Boolean = false
 )
 
 data class KeyBindings(
@@ -334,6 +368,11 @@ data class GameSettings(
     val drumsStemVolume: Float = 0.9f,
     val immersiveFullscreen: Boolean = true,
     val selectedDifficulty: Difficulty = Difficulty.MEDIUM,
+    val scanSubfolders: Boolean = true,
+    val skipDuplicates: Boolean = true,
+    val importCovers: Boolean = true,
+    val maxSubfolderDepth: Int = 5,
+    val cheats: CheatSettings = CheatSettings(),
     val keyBindings: KeyBindings = defaultKeyBindings()
 )
 
