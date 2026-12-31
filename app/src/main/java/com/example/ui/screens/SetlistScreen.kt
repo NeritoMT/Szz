@@ -1,0 +1,563 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.model.ChartFormat
+import com.example.model.Difficulty
+import com.example.model.PlayMode
+import com.example.model.SongBestRecord
+import com.example.model.SongEntry
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.FretGreen
+import com.example.ui.theme.FretOrange
+import com.example.ui.theme.FretRed
+import com.example.ui.theme.FretYellow
+import com.example.ui.theme.NeonGold
+import com.example.ui.theme.NeonMagenta
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.StageSurface
+import com.example.ui.theme.StageSurfaceBorder
+import com.example.ui.theme.StageSurfaceHigh
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import java.io.File
+import kotlin.math.roundToInt
+
+@Composable
+fun SetlistScreen(
+    songs: List<SongEntry>,
+    selectedSong: SongEntry?,
+    selectedDifficulty: Difficulty,
+    playMode: PlayMode,
+    bestRecordLookup: (String, Difficulty) -> SongBestRecord?,
+    onBack: () -> Unit,
+    onSelectSong: (SongEntry) -> Unit,
+    onSelectDifficulty: (Difficulty) -> Unit,
+    onSelectMode: (PlayMode) -> Unit,
+    onImportZip: () -> Unit,
+    onImportFolder: () -> Unit,
+    onDeleteSong: (SongEntry) -> Unit,
+    onStartSong: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(listOf(Color(0xFF0A0D1A), ObsidianBg))
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.displayCutout)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            // Top bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("setlist_back_btn")) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back),
+                            tint = TextPrimary
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.setlist_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = TextPrimary
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onImportFolder,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, StageSurfaceBorder),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(48.dp).testTag("setlist_import_folder_btn")
+                    ) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Carpeta", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    }
+                    OutlinedButton(
+                        onClick = onImportZip,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, NeonMagenta.copy(alpha = 0.8f)),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        modifier = Modifier.height(48.dp).testTag("setlist_import_zip_btn")
+                    ) {
+                        Icon(Icons.Default.UploadFile, contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Importar .zip", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // 2-pane adaptive landscape layout
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Left Pane: Song list
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.54f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp)
+                ) {
+                    items(songs, key = { it.id }) { song ->
+                        val isSelected = song.id == selectedSong?.id
+                        val best = bestRecordLookup(song.id, selectedDifficulty)
+                            ?: song.availableDifficulties.mapNotNull { bestRecordLookup(song.id, it) }.maxByOrNull { it.highScore }
+                        SongListRow(
+                            song = song,
+                            isSelected = isSelected,
+                            bestRecord = best,
+                            onClick = { onSelectSong(song) }
+                        )
+                    }
+                }
+
+                // Right Pane: Song details & Launch controls
+                Surface(
+                    modifier = Modifier
+                        .weight(0.46f)
+                        .fillMaxHeight(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = StageSurface.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, StageSurfaceBorder)
+                ) {
+                    if (selectedSong == null) {
+                        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = stringResource(R.string.setlist_empty),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = TextSecondary
+                            )
+                        }
+                    } else {
+                        SelectedSongDetailPane(
+                            song = selectedSong,
+                            selectedDifficulty = selectedDifficulty,
+                            playMode = playMode,
+                            bestRecord = bestRecordLookup(selectedSong.id, selectedDifficulty),
+                            onSelectDifficulty = onSelectDifficulty,
+                            onSelectMode = onSelectMode,
+                            onDeleteSong = { onDeleteSong(selectedSong) },
+                            onStartSong = onStartSong
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongListRow(
+    song: SongEntry,
+    isSelected: Boolean,
+    bestRecord: SongBestRecord?,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("song_row_${song.id}"),
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) StageSurfaceHigh else StageSurface.copy(alpha = 0.72f),
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) ElectricCyan else StageSurfaceBorder.copy(alpha = 0.7f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SongCoverThumb(
+                song = song,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = song.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (isSelected) ElectricCyan else TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = if (song.format == ChartFormat.CHART) ElectricCyan.copy(alpha = 0.16f) else NeonMagenta.copy(alpha = 0.18f)
+                    ) {
+                        Text(
+                            text = if (song.format == ChartFormat.CHART) ".CHART" else ".MID",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (song.format == ChartFormat.CHART) ElectricCyan else NeonMagenta,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = song.artist,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${song.bpm.roundToInt()} BPM · ${formatDuration(song.durationSec)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                    if (bestRecord != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            repeat(bestRecord.stars.coerceIn(0, 5)) {
+                                Icon(Icons.Default.Star, contentDescription = null, tint = NeonGold, modifier = Modifier.size(12.dp))
+                            }
+                            if (bestRecord.fullCombo) {
+                                Text(
+                                    text = " FC",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = NeonGold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectedSongDetailPane(
+    song: SongEntry,
+    selectedDifficulty: Difficulty,
+    playMode: PlayMode,
+    bestRecord: SongBestRecord?,
+    onSelectDifficulty: (Difficulty) -> Unit,
+    onSelectMode: (PlayMode) -> Unit,
+    onDeleteSong: () -> Unit,
+    onStartSong: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Header with cover art + metadata
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SongCoverThumb(
+                song = song,
+                modifier = Modifier
+                    .size(86.dp)
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(14.dp))
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = song.name,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = song.artist,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = ElectricCyan,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Charter: ${song.charter}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Pistas: ${song.audioStems.keys.joinToString(", ").ifEmpty { "Sin audio" }}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (!song.isBuiltIn) {
+                IconButton(onClick = onDeleteSong, modifier = Modifier.testTag("delete_song_btn")) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = stringResource(R.string.label_delete_song),
+                        tint = FretRed
+                    )
+                }
+            }
+        }
+
+        // Difficulty selector
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "DIFICULTAD",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextMuted
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Difficulty.entries.forEach { diff ->
+                    val available = diff in song.availableDifficulties
+                    val selected = diff == selectedDifficulty && available
+                    val accent = when (diff) {
+                        Difficulty.EASY -> FretGreen
+                        Difficulty.MEDIUM -> FretYellow
+                        Difficulty.HARD -> FretOrange
+                        Difficulty.EXPERT -> FretRed
+                    }
+                    Surface(
+                        onClick = { if (available) onSelectDifficulty(diff) },
+                        enabled = available,
+                        shape = RoundedCornerShape(10.dp),
+                        color = when {
+                            selected -> accent.copy(alpha = 0.24f)
+                            available -> StageSurfaceHigh
+                            else -> StageSurface.copy(alpha = 0.4f)
+                        },
+                        border = BorderStroke(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) accent else StageSurfaceBorder.copy(alpha = if (available) 1f else 0.3f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("diff_chip_${diff.name.lowercase()}")
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = diff.shortCode,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) accent else if (available) TextPrimary else TextMuted
+                            )
+                            Text(
+                                text = if (available) "${song.noteCounts[diff] ?: 0} notas" else "—",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Play mode toggle + best score summary
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PlayMode.entries.forEach { mode ->
+                    val active = mode == playMode
+                    Surface(
+                        onClick = { onSelectMode(mode) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (active) ElectricCyan.copy(alpha = 0.2f) else StageSurfaceHigh,
+                        border = BorderStroke(1.dp, if (active) ElectricCyan else StageSurfaceBorder),
+                        modifier = Modifier.height(48.dp).testTag("mode_chip_${mode.name.lowercase()}")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = mode.labelEs,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (active) ElectricCyan else TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (bestRecord != null) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "${bestRecord.highScore} pts",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NeonGold
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        repeat(5) { idx ->
+                            Icon(
+                                imageVector = if (idx < bestRecord.stars) Icons.Default.Star else Icons.Outlined.StarOutline,
+                                contentDescription = null,
+                                tint = if (idx < bestRecord.stars) NeonGold else TextMuted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Sin récord aún",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
+                )
+            }
+        }
+
+        // Start song CTA
+        Button(
+            onClick = onStartSong,
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = ElectricCyan,
+                contentColor = ObsidianBg
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .testTag("start_song_button")
+        ) {
+            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.btn_start_song),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, letterSpacing = 1.6.sp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SongCoverThumb(song: SongEntry, modifier: Modifier) {
+    val coverModel: Any? = when {
+        song.coverResId != null -> song.coverResId
+        song.coverFilePath != null -> File(song.coverFilePath)
+        else -> null
+    }
+    if (coverModel != null) {
+        val preview = if (LocalInspectionMode.current && song.coverResId != null) {
+            painterResource(song.coverResId)
+        } else null
+        AsyncImage(
+            model = coverModel,
+            contentDescription = stringResource(R.string.cd_album_cover),
+            placeholder = preview,
+            error = preview,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+    } else {
+        Box(
+            modifier = modifier.background(
+                Brush.linearGradient(listOf(Color(0xFF1F2A56), Color(0xFF2E1242)))
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.MusicNote,
+                contentDescription = stringResource(R.string.cd_album_cover),
+                tint = ElectricCyan,
+                modifier = Modifier.size(28.dp)
+            )
+        }
+    }
+}
+
+private fun formatDuration(sec: Double): String {
+    val total = sec.toInt().coerceAtLeast(0)
+    val m = total / 60
+    val s = total % 60
+    return "%d:%02d".format(m, s)
+}

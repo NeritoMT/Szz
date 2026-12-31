@@ -1,0 +1,385 @@
+package com.example.game
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.audio.BuiltInSongLibrary
+import com.example.audio.RhythmAudioEngine
+import com.example.chart.ChartParser
+import com.example.chart.MidiParser
+import com.example.chart.SongImporter
+import com.example.data.LocalPreferencesStore
+import com.example.model.ChartFormat
+import com.example.model.Difficulty
+import com.example.model.GameResult
+import com.example.model.GameSettings
+import com.example.model.PlayMode
+import com.example.model.SongBestRecord
+import com.example.model.SongEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+enum class AppScreen {
+    MENU,
+    SETLIST,
+    PLAYING,
+    RESULTS,
+    SETTINGS
+}
+
+data class HudSnapshot(
+    val score: Int = 0,
+    val combo: Int = 0,
+    val multiplier: Int = 1,
+    val rockMeter: Float = 0.62f,
+    val starPower: Float = 0f,
+    val isStarPowerActive: Boolean = false,
+    val progress: Float = 0f,
+    val accuracy: Float = 100f,
+    val sectionName: String = "",
+    val showSection: Boolean = false
+)
+
+data class UiState(
+    val screen: AppScreen = AppScreen.MENU,
+    val settings: GameSettings = GameSettings(),
+    val songs: List<SongEntry> = emptyList(),
+    val selectedSongId: String? = null,
+    val selectedDifficulty: Difficulty = Difficulty.MEDIUM,
+    val bestRecords: Map<String, SongBestRecord> = emptyMap(),
+    val isLoading: Boolean = false,
+    val loadingMessage: String = "",
+    val statusMessage: String? = null,
+    val isPaused: Boolean = false,
+    val hud: HudSnapshot = HudSnapshot(),
+    val lastResult: GameResult? = null,
+    val settingsInitialTab: Int = 0
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs = LocalPreferencesStore(application)
+    val audioEngine = RhythmAudioEngine()
+
+    private val _uiState = MutableStateFlow(UiState())
+    val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+
+    private val _activeSession = MutableStateFlow<GameplaySession?>(null)
+    val activeSession: StateFlow<GameplaySession?> = _activeSession.asStateFlow()
+
+    init {
+        val loadedSettings = prefs.loadSettings()
+        val records = prefs.loadBestRecords()
+        _uiState.value = _uiState.value.copy(
+            settings = loadedSettings,
+            selectedDifficulty = loadedSettings.selectedDifficulty,
+            bestRecords = records
+        )
+        refreshSongs()
+    }
+
+    fun refreshSongs() {
+        viewModelScope.launch {
+            val builtIns = withContext(Dispatchers.Default) { BuiltInSongLibrary.entries() }
+            val imported = withContext(Dispatchers.IO) { SongImporter.scanAllImported(getApplication()) }
+            val all = builtIns + imported
+            val prevId = _uiState.value.selectedSongId
+            val chosen = all.firstOrNull { it.id == prevId } ?: all.firstOrNull()
+            val chosenDiff = chosen?.let { pickValidDifficulty(it, _uiState.value.selectedDifficulty) }
+                ?: _uiState.value.selectedDifficulty
+            _uiState.value = _uiState.value.copy(
+                songs = all,
+                selectedSongId = chosen?.id,
+                selectedDifficulty = chosenDiff
+            )
+        }
+    }
+
+    private fun pickValidDifficulty(song: SongEntry, preferred: Difficulty): Difficulty {
+        if (preferred in song.availableDifficulties) return preferred
+        return song.availableDifficulties.lastOrNull() ?: Difficulty.MEDIUM
+    }
+
+    fun navigateTo(screen: AppScreen, settingsTab: Int = 0) {
+        if (screen != AppScreen.PLAYING) {
+            audioEngine.pause()
+        }
+        _uiState.value = _uiState.value.copy(
+            screen = screen,
+            isPaused = false,
+            settingsInitialTab = settingsTab
+        )
+    }
+
+    fun selectSong(song: SongEntry) {
+        val diff = pickValidDifficulty(song, _uiState.value.selectedDifficulty)
+        _uiState.value = _uiState.value.copy(
+            selectedSongId = song.id,
+            selectedDifficulty = diff
+        )
+    }
+
+    fun selectDifficulty(diff: Difficulty) {
+        _uiState.value = _uiState.value.copy(selectedDifficulty = diff)
+        updateSettings { it.copy(selectedDifficulty = diff) }
+    }
+
+    fun togglePlayMode(mode: PlayMode) {
+        updateSettings { it.copy(playMode = mode) }
+        _activeSession.value?.let { it.settings = _uiState.value.settings }
+    }
+
+    fun updateSettings(transform: (GameSettings) -> GameSettings) {
+        val updated = transform(_uiState.value.settings)
+        prefs.saveSettings(updated)
+        audioEngine.updateSettings(updated)
+        _activeSession.value?.settings = updated
+        _uiState.value = _uiState.value.copy(settings = updated)
+    }
+
+    fun clearStatusMessage() {
+        _uiState.value = _uiState.value.copy(statusMessage = null)
+    }
+
+    fun importZip(uri: Uri) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, loadingMessage = "Importando paquete .zip...")
+            val result = withContext(Dispatchers.IO) { SongImporter.importZip(getApplication(), uri) }
+            when (result) {
+                is SongImporter.ImportResult.Success -> {
+                    val all = _uiState.value.songs.filterNot { it.id == result.song.id } + result.song
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        songs = all,
+                        selectedSongId = result.song.id,
+                        selectedDifficulty = pickValidDifficulty(result.song, _uiState.value.selectedDifficulty),
+                        screen = AppScreen.SETLIST,
+                        statusMessage = "Canción añadida: ${result.song.name}"
+                    )
+                }
+                is SongImporter.ImportResult.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        statusMessage = result.messageEs
+                    )
+                }
+            }
+        }
+    }
+
+    fun importFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, loadingMessage = "Leyendo carpeta Clone Hero...")
+            val result = withContext(Dispatchers.IO) { SongImporter.importFolder(getApplication(), treeUri) }
+            when (result) {
+                is SongImporter.ImportResult.Success -> {
+                    val all = _uiState.value.songs.filterNot { it.id == result.song.id } + result.song
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        songs = all,
+                        selectedSongId = result.song.id,
+                        selectedDifficulty = pickValidDifficulty(result.song, _uiState.value.selectedDifficulty),
+                        screen = AppScreen.SETLIST,
+                        statusMessage = "Canción añadida: ${result.song.name}"
+                    )
+                }
+                is SongImporter.ImportResult.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        statusMessage = result.messageEs
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteSong(song: SongEntry) {
+        if (song.isBuiltIn) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { SongImporter.deleteSong(song) }
+            val remaining = _uiState.value.songs.filterNot { it.id == song.id }
+            val next = remaining.firstOrNull()
+            _uiState.value = _uiState.value.copy(
+                songs = remaining,
+                selectedSongId = next?.id,
+                selectedDifficulty = next?.let { pickValidDifficulty(it, _uiState.value.selectedDifficulty) }
+                    ?: _uiState.value.selectedDifficulty,
+                statusMessage = "Canción eliminada"
+            )
+        }
+    }
+
+    fun startSelectedSong() {
+        val song = _uiState.value.songs.firstOrNull { it.id == _uiState.value.selectedSongId } ?: return
+        val diff = pickValidDifficulty(song, _uiState.value.selectedDifficulty)
+        startSong(song, diff)
+    }
+
+    fun startSong(song: SongEntry, difficulty: Difficulty) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                loadingMessage = "Preparando ${song.name}..."
+            )
+            val currentSettings = _uiState.value.settings
+            val prepared = withContext(Dispatchers.Default) {
+                if (song.isBuiltIn && song.synthTrackId != null) {
+                    val chart = BuiltInSongLibrary.getChart(song.synthTrackId) ?: return@withContext null
+                    val stems = BuiltInSongLibrary.synthesizeStems(song.synthTrackId) ?: return@withContext null
+                    Triple(chart, stems, true)
+                } else {
+                    val file = song.chartFilePath?.let { File(it) } ?: return@withContext null
+                    val chart = if (song.format == ChartFormat.CHART) {
+                        ChartParser.parse(file.readText(Charsets.UTF_8))
+                    } else {
+                        MidiParser.parse(file.readBytes())
+                    }
+                    Triple(chart, null, false)
+                }
+            }
+
+            if (prepared == null) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    statusMessage = "No se pudo cargar la pista de notas."
+                )
+                return@launch
+            }
+
+            val (chart, synthStems, isBuiltIn) = prepared
+            val notes = chart.tracks[difficulty] ?: chart.tracks.values.firstOrNull() ?: emptyList()
+
+            withContext(Dispatchers.IO) {
+                if (isBuiltIn && synthStems != null) {
+                    audioEngine.loadBuiltIn(synthStems, chart.durationSec, currentSettings)
+                } else {
+                    audioEngine.loadImported(song, chart.durationSec, currentSettings)
+                }
+            }
+
+            val session = GameplaySession(
+                song = song,
+                chart = chart,
+                difficulty = difficulty,
+                notes = notes,
+                settings = currentSettings
+            )
+            session.durationSec = maxOf(chart.durationSec, audioEngine.getDurationSeconds())
+            _activeSession.value = session
+            _uiState.value = _uiState.value.copy(
+                isLoading = false,
+                isPaused = false,
+                screen = AppScreen.PLAYING,
+                selectedSongId = song.id,
+                selectedDifficulty = difficulty,
+                hud = HudSnapshot()
+            )
+            audioEngine.start()
+        }
+    }
+
+    fun pauseGame() {
+        val s = _activeSession.value ?: return
+        if (_uiState.value.screen != AppScreen.PLAYING || s.isPaused) return
+        s.isPaused = true
+        audioEngine.pause()
+        _uiState.value = _uiState.value.copy(isPaused = true)
+    }
+
+    fun resumeGame() {
+        val s = _activeSession.value ?: return
+        if (_uiState.value.screen != AppScreen.PLAYING || !s.isPaused) return
+        s.isPaused = false
+        audioEngine.start()
+        _uiState.value = _uiState.value.copy(isPaused = false)
+    }
+
+    fun restartGame() {
+        val s = _activeSession.value ?: return
+        s.reset(_uiState.value.settings)
+        audioEngine.restart()
+        _uiState.value = _uiState.value.copy(
+            isPaused = false,
+            screen = AppScreen.PLAYING,
+            hud = HudSnapshot()
+        )
+        audioEngine.start()
+    }
+
+    fun exitToSetlist() {
+        audioEngine.pause()
+        audioEngine.release()
+        _activeSession.value = null
+        _uiState.value = _uiState.value.copy(
+            isPaused = false,
+            screen = AppScreen.SETLIST
+        )
+    }
+
+    fun updateHudSnapshot(session: GameplaySession) {
+        val progress = if (session.durationSec > 0.0) {
+            (session.songTimeSec / session.durationSec).toFloat().coerceIn(0f, 1f)
+        } else 0f
+        val showSec = session.currentSectionName.isNotEmpty() &&
+            (session.chartTimeSec - session.sectionBannerTimeSec) in 0.0..2.2
+        _uiState.value = _uiState.value.copy(
+            hud = HudSnapshot(
+                score = session.score,
+                combo = session.combo,
+                multiplier = session.effectiveMultiplier,
+                rockMeter = session.rockMeter,
+                starPower = session.starPower,
+                isStarPowerActive = session.isStarPowerActive,
+                progress = progress,
+                accuracy = session.accuracy,
+                sectionName = session.currentSectionName,
+                showSection = showSec
+            )
+        )
+    }
+
+    fun finishCurrentSong(session: GameplaySession) {
+        if (session.isFinished) return
+        session.isFinished = true
+        audioEngine.pause()
+        audioEngine.release()
+
+        val tempRes = session.buildResult(isNewHighScore = false)
+        val isNewBest = if (!tempRes.failed) {
+            prefs.saveBestRecord(
+                SongBestRecord(
+                    songId = session.song.id,
+                    difficulty = session.difficulty,
+                    highScore = tempRes.score,
+                    bestAccuracy = tempRes.accuracy,
+                    bestCombo = tempRes.maxCombo,
+                    stars = tempRes.stars,
+                    fullCombo = tempRes.fullCombo
+                )
+            )
+        } else {
+            false
+        }
+
+        _uiState.value = _uiState.value.copy(
+            screen = AppScreen.RESULTS,
+            isPaused = false,
+            lastResult = tempRes.copy(isNewHighScore = isNewBest),
+            bestRecords = prefs.loadBestRecords()
+        )
+    }
+
+    fun bestRecordFor(songId: String, difficulty: Difficulty): SongBestRecord? =
+        _uiState.value.bestRecords["${songId}__${difficulty.name}"]
+
+    override fun onCleared() {
+        super.onCleared()
+        audioEngine.release()
+    }
+}
