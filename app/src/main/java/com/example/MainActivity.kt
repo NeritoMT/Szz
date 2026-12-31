@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
@@ -52,10 +53,8 @@ import com.example.ui.screens.MenuScreen
 import com.example.ui.screens.ResultsScreen
 import com.example.ui.screens.SetlistScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.FretPulseTheme
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.StageSurface
+import com.example.ui.theme.LocalVisualTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -72,9 +71,10 @@ class MainActivity : ComponentActivity() {
         applyImmersiveMode(enabled = viewModel.uiState.value.settings.immersiveFullscreen)
 
         setContent {
-            FretPulseTheme {
-                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-                val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
+            FretPulseTheme(visualThemeId = uiState.settings.visualTheme) {
+                val palette = LocalVisualTheme.current
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 val zipPicker = rememberLauncherForActivityResult(
@@ -87,6 +87,12 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.OpenDocumentTree()
                 ) { uri ->
                     if (uri != null) viewModel.importFolder(uri)
+                }
+
+                val backgroundPicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.PickVisualMedia()
+                ) { uri ->
+                    if (uri != null) viewModel.setCustomBackground(uri)
                 }
 
                 LaunchedEffect(uiState.statusMessage) {
@@ -114,7 +120,7 @@ class MainActivity : ComponentActivity() {
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    containerColor = ObsidianBg,
+                    containerColor = palette.background,
                     contentWindowInsets = WindowInsets(0),
                     snackbarHost = { SnackbarHost(snackbarHostState) }
                 ) { innerPadding ->
@@ -124,12 +130,15 @@ class MainActivity : ComponentActivity() {
                                 songCount = uiState.songs.size,
                                 playMode = uiState.settings.playMode,
                                 isFullscreen = uiState.settings.immersiveFullscreen,
+                                customBackgroundPath = uiState.settings.customBackgroundPath,
+                                backgroundDim = uiState.settings.backgroundDim,
+                                applyBgToMenu = uiState.settings.applyBgToMenu,
                                 onPlayClick = { viewModel.navigateTo(AppScreen.SETLIST) },
                                 onImportZipClick = {
                                     zipPicker.launch(arrayOf("*/*"))
                                 },
                                 onImportFolderClick = { folderPicker.launch(null) },
-                                onCalibrateClick = { viewModel.navigateTo(AppScreen.SETTINGS, settingsTab = 2) },
+                                onCalibrateClick = { viewModel.navigateTo(AppScreen.SETTINGS, settingsTab = 3) },
                                 onSettingsClick = { viewModel.navigateTo(AppScreen.SETTINGS, settingsTab = 0) },
                                 onToggleFullscreen = {
                                     val next = !uiState.settings.immersiveFullscreen
@@ -207,7 +216,13 @@ class MainActivity : ComponentActivity() {
                                 onApplyFullscreen = { applyImmersiveMode(it) },
                                 onImportFolder = { folderPicker.launch(null) },
                                 onImportZip = { zipPicker.launch(arrayOf("*/*")) },
-                                onClearImported = viewModel::clearImportedSongs
+                                onClearImported = viewModel::clearImportedSongs,
+                                onPickBackground = {
+                                    backgroundPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                onClearBackground = viewModel::clearCustomBackground
                             )
                         }
 
@@ -220,7 +235,7 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
-                                    color = StageSurface,
+                                    color = palette.surface,
                                     tonalElevation = 6.dp,
                                     modifier = Modifier.width(380.dp)
                                 ) {
@@ -232,12 +247,12 @@ class MainActivity : ComponentActivity() {
                                             val frac = (uiState.loadingCurrent.toFloat() / uiState.loadingTotal.toFloat()).coerceIn(0f, 1f)
                                             LinearProgressIndicator(
                                                 progress = { frac },
-                                                color = ElectricCyan,
+                                                color = palette.accent,
                                                 trackColor = Color.White.copy(alpha = 0.14f),
                                                 modifier = Modifier.fillMaxWidth().height(8.dp)
                                             )
                                         } else {
-                                            CircularProgressIndicator(color = ElectricCyan)
+                                            CircularProgressIndicator(color = palette.accent)
                                         }
                                         Spacer(Modifier.height(14.dp))
                                         Text(
@@ -255,7 +270,7 @@ class MainActivity : ComponentActivity() {
                                                 Text(
                                                     text = stringResource(R.string.btn_cancel),
                                                     style = MaterialTheme.typography.labelLarge,
-                                                    color = ElectricCyan
+                                                    color = palette.accent
                                                 )
                                             }
                                         }

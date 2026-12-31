@@ -45,10 +45,8 @@ import com.example.ui.theme.JudgeGood
 import com.example.ui.theme.JudgeMiss
 import com.example.ui.theme.JudgeOk
 import com.example.ui.theme.JudgePerfect
+import com.example.ui.theme.LocalVisualTheme
 import com.example.ui.theme.NeonGold
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.StageSurface
-import com.example.ui.theme.StageSurfaceBorder
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -58,14 +56,15 @@ fun ResultsScreen(
     onRetry: () -> Unit,
     onChooseSong: () -> Unit
 ) {
+    val palette = LocalVisualTheme.current
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        if (result.failed) Color(0xFF3A0C16) else Color(0xFF0E2A3B),
-                        ObsidianBg
+                        if (result.failed) Color(0xFF3A0C16) else palette.accent.copy(alpha = 0.24f),
+                        palette.background
                     ),
                     radius = 900f
                 )
@@ -84,7 +83,7 @@ fun ResultsScreen(
                 Text(
                     text = if (result.failed) stringResource(R.string.failed_title) else stringResource(R.string.results_title),
                     style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 2.sp),
-                    color = if (result.failed) JudgeMiss else ElectricCyan
+                    color = if (result.failed) JudgeMiss else palette.accent
                 )
                 Text(
                     text = "${result.song.name} · ${result.difficulty.labelEs} · ${result.playMode.labelEs}",
@@ -144,13 +143,13 @@ fun ResultsScreen(
                         Spacer(Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = ElectricCyan.copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, ElectricCyan)
+                            color = palette.accent.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, palette.accent)
                         ) {
                             Text(
                                 text = "NUEVO RÉCORD",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = ElectricCyan,
+                                color = palette.accent,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -162,8 +161,8 @@ fun ResultsScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(0.88f),
                 shape = RoundedCornerShape(20.dp),
-                color = StageSurface.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, StageSurfaceBorder)
+                color = palette.surface.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, palette.surfaceBorder)
             ) {
                 Row(
                     modifier = Modifier
@@ -186,7 +185,7 @@ fun ResultsScreen(
                                 Text(
                                     text = "%.1f%%".format(result.accuracy),
                                     style = MaterialTheme.typography.headlineMedium,
-                                    color = ElectricCyan
+                                    color = palette.accent
                                 )
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -204,7 +203,7 @@ fun ResultsScreen(
                         modifier = Modifier
                             .width(1.dp)
                             .height(110.dp)
-                            .background(StageSurfaceBorder)
+                            .background(palette.surfaceBorder)
                     )
 
                     Column(
@@ -226,7 +225,7 @@ fun ResultsScreen(
                 Button(
                     onClick = onRetry,
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.background),
                     modifier = Modifier.height(52.dp).width(190.dp).testTag("results_retry_btn")
                 ) {
                     Icon(painterResource(R.drawable.ic_replay), contentDescription = null, modifier = Modifier.size(20.dp))
@@ -237,7 +236,7 @@ fun ResultsScreen(
                 OutlinedButton(
                     onClick = onChooseSong,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.5.dp, StageSurfaceBorder),
+                    border = BorderStroke(1.5.dp, palette.surfaceBorder),
                     modifier = Modifier.height(52.dp).width(220.dp).testTag("results_setlist_btn")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(20.dp))

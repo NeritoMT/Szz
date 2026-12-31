@@ -5,10 +5,12 @@ import android.content.SharedPreferences
 import com.example.model.CheatSettings
 import com.example.model.Difficulty
 import com.example.model.GameSettings
+import com.example.model.GemStyle
 import com.example.model.KeyBindings
 import com.example.model.NoteModifier
 import com.example.model.PlayMode
 import com.example.model.SongBestRecord
+import com.example.model.VisualThemeId
 import com.example.model.defaultKeyBindings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,6 +53,15 @@ class LocalPreferencesStore(context: Context) {
             skipDuplicates = prefs.getBoolean("import_skip_duplicates", defaults.skipDuplicates),
             importCovers = prefs.getBoolean("import_covers", defaults.importCovers),
             maxSubfolderDepth = prefs.getInt("import_max_depth", defaults.maxSubfolderDepth).coerceIn(1, 8),
+            gemStyle = runCatching {
+                GemStyle.valueOf(prefs.getString("gem_style", defaults.gemStyle.name) ?: defaults.gemStyle.name)
+            }.getOrDefault(defaults.gemStyle),
+            visualTheme = runCatching {
+                VisualThemeId.valueOf(prefs.getString("visual_theme", defaults.visualTheme.name) ?: defaults.visualTheme.name)
+            }.getOrDefault(defaults.visualTheme),
+            customBackgroundPath = prefs.getString("custom_bg_path", null)?.takeIf { it.isNotBlank() },
+            backgroundDim = prefs.getFloat("bg_dim", defaults.backgroundDim).coerceIn(0.2f, 0.92f),
+            applyBgToMenu = prefs.getBoolean("bg_apply_menu", defaults.applyBgToMenu),
             cheats = CheatSettings(
                 autoplay = prefs.getBoolean("cheat_autoplay", false),
                 infiniteStarPower = prefs.getBoolean("cheat_inf_sp", false),
@@ -91,6 +102,15 @@ class LocalPreferencesStore(context: Context) {
             putBoolean("import_skip_duplicates", s.skipDuplicates)
             putBoolean("import_covers", s.importCovers)
             putInt("import_max_depth", s.maxSubfolderDepth.coerceIn(1, 8))
+            putString("gem_style", s.gemStyle.name)
+            putString("visual_theme", s.visualTheme.name)
+            if (s.customBackgroundPath.isNullOrBlank()) {
+                remove("custom_bg_path")
+            } else {
+                putString("custom_bg_path", s.customBackgroundPath)
+            }
+            putFloat("bg_dim", s.backgroundDim.coerceIn(0.2f, 0.92f))
+            putBoolean("bg_apply_menu", s.applyBgToMenu)
             putBoolean("cheat_autoplay", s.cheats.autoplay)
             putBoolean("cheat_inf_sp", s.cheats.infiniteStarPower)
             putBoolean("cheat_wide_window", s.cheats.wideWindow)

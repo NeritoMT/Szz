@@ -81,17 +81,14 @@ import com.example.ui.theme.JudgeGood
 import com.example.ui.theme.JudgeMiss
 import com.example.ui.theme.JudgeOk
 import com.example.ui.theme.JudgePerfect
-import com.example.ui.theme.LaneColors
+import com.example.ui.theme.LocalVisualTheme
 import com.example.ui.theme.NeonGold
-import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.RockCaution
 import com.example.ui.theme.RockDanger
 import com.example.ui.theme.RockSafe
-import com.example.ui.theme.StageSurface
-import com.example.ui.theme.StageSurfaceBorder
-import com.example.ui.theme.StarPowerCyan
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import java.io.File
 import kotlin.math.abs
 
 @Composable
@@ -109,6 +106,7 @@ fun GameplayScreen(
     onExitToSetlist: () -> Unit,
     onUpdateSettings: ((GameSettings) -> GameSettings) -> Unit
 ) {
+    val palette = LocalVisualTheme.current
     var showCheats by remember { mutableStateOf(false) }
 
     // Frame loop strictly synchronized to hardware audio clock (never frame counting!)
@@ -147,10 +145,16 @@ fun GameplayScreen(
         painterResource(R.drawable.img_stage_bg_1798689822554)
     } else null
 
+    val customBgFile = remember(settings.customBackgroundPath) {
+        settings.customBackgroundPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+    }
+    val bgModel: Any = customBgFile ?: R.drawable.img_stage_bg_1798689822554
+    val scrimAlpha = settings.backgroundDim.coerceIn(0.2f, 0.92f)
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(palette.background)
     ) {
         val density = LocalDensity.current
         val widthPx = with(density) { maxWidth.toPx() }
@@ -166,9 +170,9 @@ fun GameplayScreen(
         session.lastHitY = hitY
         session.lastLaneWidthAtHit = laneWidthAtHit
 
-        // 1. Concert stage backdrop (dimmed for crisp note contrast)
+        // 1. Concert stage backdrop or user-picked custom image (dimmed for crisp note contrast)
         AsyncImage(
-            model = R.drawable.img_stage_bg_1798689822554,
+            model = bgModel,
             contentDescription = stringResource(R.string.cd_stage_bg),
             placeholder = previewPainter,
             error = previewPainter,
@@ -179,7 +183,11 @@ fun GameplayScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    if (hud.isStarPowerActive) Color(0xAA041524) else Color(0xBA06070F)
+                    if (hud.isStarPowerActive) {
+                        palette.spDeckBottom.copy(alpha = (scrimAlpha * 0.96f).coerceIn(0.32f, 0.92f))
+                    } else {
+                        palette.background.copy(alpha = scrimAlpha)
+                    }
                 )
         )
 
@@ -249,7 +257,7 @@ fun GameplayScreen(
                 val sp = session.isStarPowerActive
 
                 for (lane in 0..4) {
-                    val col = if (sp) StarPowerCyan else LaneColors[lane]
+                    val col = if (sp) palette.starPowerColor else palette.laneColors[lane]
                     val pressed = session.lanePressed[lane]
                     val flash = session.laneFlash[lane]
                     val fillAlpha = when {
@@ -353,7 +361,7 @@ fun GameplayScreen(
                     @Suppress("UNUSED_VARIABLE")
                     val tick = session.frameTick.longValue
                     val flash = session.strumFlash
-                    val col = if (session.isStarPowerActive) StarPowerCyan else ElectricCyan
+                    val col = if (session.isStarPowerActive) palette.starPowerColor else palette.accent
                     drawRoundRect(
                         color = col.copy(alpha = (settings.hitboxOpacity * 0.7f + flash * 0.35f).coerceIn(0.08f, 0.75f)),
                         cornerRadius = CornerRadius(24f, 24f)
@@ -426,7 +434,7 @@ fun GameplayScreen(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(hud.progress.coerceIn(0f, 1f))
-                            .background(if (hud.isStarPowerActive) StarPowerCyan else ElectricCyan)
+                            .background(if (hud.isStarPowerActive) palette.starPowerColor else palette.accent)
                     )
                 }
                 // Rock Meter bar
@@ -442,7 +450,7 @@ fun GameplayScreen(
                             .width(120.dp)
                             .height(10.dp)
                             .clip(RoundedCornerShape(5.dp))
-                            .background(StageSurface.copy(alpha = 0.9f))
+                            .background(palette.surface.copy(alpha = 0.9f))
                     ) {
                         Box(
                             modifier = Modifier
@@ -459,13 +467,13 @@ fun GameplayScreen(
                     enabled = spReady,
                     shape = RoundedCornerShape(10.dp),
                     color = when {
-                        hud.isStarPowerActive -> StarPowerCyan.copy(alpha = 0.35f)
-                        spReady -> StarPowerCyan.copy(alpha = 0.22f)
-                        else -> StageSurface.copy(alpha = 0.72f)
+                        hud.isStarPowerActive -> palette.starPowerColor.copy(alpha = 0.35f)
+                        spReady -> palette.starPowerColor.copy(alpha = 0.22f)
+                        else -> palette.surface.copy(alpha = 0.72f)
                     },
                     border = BorderStroke(
                         width = if (spReady || hud.isStarPowerActive) 1.5.dp else 1.dp,
-                        color = if (spReady || hud.isStarPowerActive) StarPowerCyan else StageSurfaceBorder
+                        color = if (spReady || hud.isStarPowerActive) palette.starPowerColor else palette.surfaceBorder
                     ),
                     modifier = Modifier.height(48.dp).testTag("star_power_button")
                 ) {
@@ -477,7 +485,7 @@ fun GameplayScreen(
                         Icon(
                             painter = painterResource(R.drawable.ic_bolt),
                             contentDescription = stringResource(R.string.btn_star_power),
-                            tint = if (spReady || hud.isStarPowerActive) StarPowerCyan else TextSecondary,
+                            tint = if (spReady || hud.isStarPowerActive) palette.starPowerColor else TextSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Column {
@@ -488,7 +496,7 @@ fun GameplayScreen(
                                     else -> "ESTRELLAS"
                                 },
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (spReady || hud.isStarPowerActive) StarPowerCyan else TextSecondary
+                                color = if (spReady || hud.isStarPowerActive) palette.starPowerColor else TextSecondary
                             )
                             Box(
                                 modifier = Modifier
@@ -501,7 +509,7 @@ fun GameplayScreen(
                                     modifier = Modifier
                                         .fillMaxHeight()
                                         .fillMaxWidth(hud.starPower.coerceIn(0f, 1f))
-                                        .background(StarPowerCyan)
+                                        .background(palette.starPowerColor)
                                 )
                             }
                         }
@@ -513,13 +521,13 @@ fun GameplayScreen(
             AnimatedVisibility(visible = hud.showSection, enter = fadeIn(), exit = fadeOut()) {
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = StageSurface.copy(alpha = 0.8f),
-                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f))
+                    color = palette.surface.copy(alpha = 0.8f),
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f))
                 ) {
                     Text(
                         text = hud.sectionName.uppercase(),
                         style = MaterialTheme.typography.labelMedium,
-                        color = ElectricCyan,
+                        color = palette.accent,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
@@ -536,17 +544,17 @@ fun GameplayScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (hud.isStarPowerActive) StarPowerCyan else when (hud.multiplier) {
+                            color = if (hud.isStarPowerActive) palette.starPowerColor else when (hud.multiplier) {
                                 4 -> NeonGold
-                                3 -> ElectricCyan
+                                3 -> palette.accent
                                 2 -> Color(0xFF22E568)
-                                else -> StageSurface
+                                else -> palette.surface
                             }
                         ) {
                             Text(
                                 text = "x${hud.multiplier}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (hud.multiplier > 1 || hud.isStarPowerActive) ObsidianBg else TextSecondary,
+                                color = if (hud.multiplier > 1 || hud.isStarPowerActive) palette.background else TextSecondary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
@@ -568,7 +576,7 @@ fun GameplayScreen(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(StageSurface.copy(alpha = 0.8f))
+                        .background(palette.surface.copy(alpha = 0.8f))
                         .testTag("gameplay_pause_btn")
                 ) {
                     Icon(
@@ -591,8 +599,8 @@ fun GameplayScreen(
                 Surface(
                     modifier = Modifier.width(420.dp),
                     shape = RoundedCornerShape(22.dp),
-                    color = StageSurface.copy(alpha = 0.96f),
-                    border = BorderStroke(1.5.dp, ElectricCyan.copy(alpha = 0.6f))
+                    color = palette.surface.copy(alpha = 0.96f),
+                    border = BorderStroke(1.5.dp, palette.accent.copy(alpha = 0.6f))
                 ) {
                     Column(
                         modifier = Modifier.padding(22.dp),
@@ -602,30 +610,30 @@ fun GameplayScreen(
                         Text(
                             text = stringResource(R.string.pause_title),
                             style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 2.sp),
-                            color = ElectricCyan
+                            color = palette.accent
                         )
 
                         // Quick live tweaks
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Offset de audio", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                Text("${settings.audioOffsetMs} ms", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
+                                Text("${settings.audioOffsetMs} ms", style = MaterialTheme.typography.labelMedium, color = palette.accent)
                             }
                             Slider(
                                 value = settings.audioOffsetMs.toFloat(),
                                 onValueChange = { v -> onUpdateSettings { it.copy(audioOffsetMs = v.toInt()) } },
                                 valueRange = -200f..200f,
-                                colors = SliderDefaults.colors(thumbColor = ElectricCyan, activeTrackColor = ElectricCyan)
+                                colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent)
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Velocidad del mástil", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                Text("%.2f×".format(settings.highwaySpeed), style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
+                                Text("%.2f×".format(settings.highwaySpeed), style = MaterialTheme.typography.labelMedium, color = palette.accent)
                             }
                             Slider(
                                 value = settings.highwaySpeed,
                                 onValueChange = { v -> onUpdateSettings { it.copy(highwaySpeed = v) } },
                                 valueRange = 0.8f..2.5f,
-                                colors = SliderDefaults.colors(thumbColor = ElectricCyan, activeTrackColor = ElectricCyan)
+                                colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent)
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -647,7 +655,7 @@ fun GameplayScreen(
                             Button(
                                 onClick = onResume,
                                 shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.background),
                                 modifier = Modifier.weight(1f).height(48.dp).testTag("pause_resume_btn")
                             ) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -657,7 +665,7 @@ fun GameplayScreen(
                             OutlinedButton(
                                 onClick = { showCheats = true },
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, if (settings.cheats.hasAnyActive) NeonGold else StageSurfaceBorder),
+                                border = BorderStroke(1.dp, if (settings.cheats.hasAnyActive) NeonGold else palette.surfaceBorder),
                                 modifier = Modifier.height(48.dp).testTag("pause_cheats_btn")
                             ) {
                                 Icon(
@@ -670,7 +678,7 @@ fun GameplayScreen(
                             OutlinedButton(
                                 onClick = onRestart,
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, StageSurfaceBorder),
+                                border = BorderStroke(1.dp, palette.surfaceBorder),
                                 modifier = Modifier.height(48.dp).testTag("pause_restart_btn")
                             ) {
                                 Icon(painterResource(R.drawable.ic_replay), contentDescription = stringResource(R.string.btn_restart), tint = TextPrimary, modifier = Modifier.size(18.dp))
@@ -678,7 +686,7 @@ fun GameplayScreen(
                             OutlinedButton(
                                 onClick = onExitToSetlist,
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, StageSurfaceBorder),
+                                border = BorderStroke(1.dp, palette.surfaceBorder),
                                 modifier = Modifier.height(48.dp).testTag("pause_exit_btn")
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = stringResource(R.string.btn_exit_setlist), tint = TextPrimary, modifier = Modifier.size(18.dp))

@@ -79,12 +79,8 @@ import com.example.ui.theme.FretGreen
 import com.example.ui.theme.FretOrange
 import com.example.ui.theme.FretRed
 import com.example.ui.theme.FretYellow
+import com.example.ui.theme.LocalVisualTheme
 import com.example.ui.theme.NeonGold
-import com.example.ui.theme.NeonMagenta
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.StageSurface
-import com.example.ui.theme.StageSurfaceBorder
-import com.example.ui.theme.StageSurfaceHigh
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -109,6 +105,7 @@ fun SetlistScreen(
     onDeleteSong: (SongEntry) -> Unit,
     onStartSong: () -> Unit
 ) {
+    val palette = LocalVisualTheme.current
     var searchQuery by remember { mutableStateOf("") }
     var showImportOptions by remember { mutableStateOf(false) }
     var showCheats by remember { mutableStateOf(false) }
@@ -127,7 +124,7 @@ fun SetlistScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(listOf(Color(0xFF0A0D1A), ObsidianBg))
+                Brush.verticalGradient(listOf(palette.surfaceHigh.copy(alpha = 0.72f), palette.background))
             )
     ) {
         Column(
@@ -161,13 +158,13 @@ fun SetlistScreen(
                     Spacer(Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = ElectricCyan.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.4f))
+                        color = palette.accent.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.4f))
                     ) {
                         Text(
                             text = "${songs.size}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ElectricCyan,
+                            color = palette.accent,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
@@ -180,7 +177,7 @@ fun SetlistScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (cheatsActive) NeonGold.copy(alpha = 0.22f) else StageSurface)
+                            .background(if (cheatsActive) NeonGold.copy(alpha = 0.22f) else palette.surface)
                             .testTag("setlist_cheats_btn")
                     ) {
                         Icon(
@@ -194,23 +191,23 @@ fun SetlistScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(StageSurface)
+                            .background(palette.surface)
                             .testTag("setlist_import_options_btn")
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_tune),
                             contentDescription = stringResource(R.string.cd_import_options),
-                            tint = ElectricCyan
+                            tint = palette.accent
                         )
                     }
                     OutlinedButton(
                         onClick = onImportFolder,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, StageSurfaceBorder),
+                        border = BorderStroke(1.dp, palette.surfaceBorder),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier.height(48.dp).testTag("setlist_import_folder_btn")
                     ) {
-                        Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = if (settings.scanSubfolders) "Carpeta+" else "Carpeta",
@@ -221,11 +218,11 @@ fun SetlistScreen(
                     OutlinedButton(
                         onClick = onImportZip,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, NeonMagenta.copy(alpha = 0.8f)),
+                        border = BorderStroke(1.dp, palette.accentSecondary.copy(alpha = 0.8f)),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         modifier = Modifier.height(48.dp).testTag("setlist_import_zip_btn")
                     ) {
-                        Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, tint = palette.accentSecondary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Importar .zip", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     }
@@ -261,7 +258,7 @@ fun SetlistScreen(
                                 )
                             },
                             leadingIcon = {
-                                Icon(Icons.Default.Search, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Search, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                             },
                             trailingIcon = {
                                 if (searchQuery.isNotEmpty()) {
@@ -277,13 +274,13 @@ fun SetlistScreen(
                             },
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = ElectricCyan,
-                                unfocusedBorderColor = StageSurfaceBorder,
-                                focusedContainerColor = StageSurface,
-                                unfocusedContainerColor = StageSurface.copy(alpha = 0.8f),
+                                focusedBorderColor = palette.accent,
+                                unfocusedBorderColor = palette.surfaceBorder,
+                                focusedContainerColor = palette.surface,
+                                unfocusedContainerColor = palette.surface.copy(alpha = 0.8f),
                                 focusedTextColor = TextPrimary,
                                 unfocusedTextColor = TextPrimary,
-                                cursorColor = ElectricCyan
+                                cursorColor = palette.accent
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -331,8 +328,8 @@ fun SetlistScreen(
                         .weight(0.46f)
                         .fillMaxHeight(),
                     shape = RoundedCornerShape(20.dp),
-                    color = StageSurface.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, StageSurfaceBorder)
+                    color = palette.surface.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, palette.surfaceBorder)
                 ) {
                     if (selectedSong == null) {
                         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -392,10 +389,11 @@ private fun ImportOptionsDialog(
     onChooseFolder: () -> Unit,
     onChooseZip: () -> Unit
 ) {
+    val palette = LocalVisualTheme.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = StageSurface,
-        titleContentColor = ElectricCyan,
+        containerColor = palette.surface,
+        titleContentColor = palette.accent,
         textContentColor = TextPrimary,
         title = {
             Text(
@@ -447,7 +445,7 @@ private fun ImportOptionsDialog(
                             Text(
                                 text = "${settings.maxSubfolderDepth} niveles",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = ElectricCyan
+                                color = palette.accent
                             )
                         }
                         Slider(
@@ -456,9 +454,9 @@ private fun ImportOptionsDialog(
                             valueRange = 1f..8f,
                             steps = 6,
                             colors = SliderDefaults.colors(
-                                thumbColor = ElectricCyan,
-                                activeTrackColor = ElectricCyan,
-                                inactiveTrackColor = StageSurfaceBorder
+                                thumbColor = palette.accent,
+                                activeTrackColor = palette.accent,
+                                inactiveTrackColor = palette.surfaceBorder
                             )
                         )
                     }
@@ -470,7 +468,7 @@ private fun ImportOptionsDialog(
                     Button(
                         onClick = onChooseFolder,
                         shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.background),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("dialog_choose_folder_btn")
                     ) {
                         Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null, modifier = Modifier.size(18.dp))
@@ -480,10 +478,10 @@ private fun ImportOptionsDialog(
                     OutlinedButton(
                         onClick = onChooseZip,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, NeonMagenta.copy(alpha = 0.8f)),
+                        border = BorderStroke(1.dp, palette.accentSecondary.copy(alpha = 0.8f)),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("dialog_choose_zip_btn")
                     ) {
-                        Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, tint = palette.accentSecondary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.btn_choose_zip), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     }
@@ -525,16 +523,17 @@ private fun SongListRow(
     bestRecord: SongBestRecord?,
     onClick: () -> Unit
 ) {
+    val palette = LocalVisualTheme.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag("song_row_${song.id}"),
         shape = RoundedCornerShape(14.dp),
-        color = if (isSelected) StageSurfaceHigh else StageSurface.copy(alpha = 0.72f),
+        color = if (isSelected) palette.surfaceHigh else palette.surface.copy(alpha = 0.72f),
         border = BorderStroke(
             width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) ElectricCyan else StageSurfaceBorder.copy(alpha = 0.7f)
+            color = if (isSelected) palette.accent else palette.surfaceBorder.copy(alpha = 0.7f)
         )
     ) {
         Row(
@@ -555,19 +554,19 @@ private fun SongListRow(
                     Text(
                         text = song.name,
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (isSelected) ElectricCyan else TextPrimary,
+                        color = if (isSelected) palette.accent else TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Surface(
                         shape = RoundedCornerShape(4.dp),
-                        color = if (song.format == ChartFormat.CHART) ElectricCyan.copy(alpha = 0.16f) else NeonMagenta.copy(alpha = 0.18f)
+                        color = if (song.format == ChartFormat.CHART) palette.accent.copy(alpha = 0.16f) else palette.accentSecondary.copy(alpha = 0.18f)
                     ) {
                         Text(
                             text = if (song.format == ChartFormat.CHART) ".CHART" else ".MID",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (song.format == ChartFormat.CHART) ElectricCyan else NeonMagenta,
+                            color = if (song.format == ChartFormat.CHART) palette.accent else palette.accentSecondary,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                         )
                     }
@@ -616,6 +615,7 @@ private fun SelectedSongDetailPane(
     onDeleteSong: () -> Unit,
     onStartSong: () -> Unit
 ) {
+    val palette = LocalVisualTheme.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -646,7 +646,7 @@ private fun SelectedSongDetailPane(
                 Text(
                     text = song.artist,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = ElectricCyan,
+                    color = palette.accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -703,12 +703,12 @@ private fun SelectedSongDetailPane(
                         shape = RoundedCornerShape(10.dp),
                         color = when {
                             selected -> accent.copy(alpha = 0.24f)
-                            available -> StageSurfaceHigh
-                            else -> StageSurface.copy(alpha = 0.4f)
+                            available -> palette.surfaceHigh
+                            else -> palette.surface.copy(alpha = 0.4f)
                         },
                         border = BorderStroke(
                             width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) accent else StageSurfaceBorder.copy(alpha = if (available) 1f else 0.3f)
+                            color = if (selected) accent else palette.surfaceBorder.copy(alpha = if (available) 1f else 0.3f)
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -748,8 +748,8 @@ private fun SelectedSongDetailPane(
                     Surface(
                         onClick = { onSelectMode(mode) },
                         shape = RoundedCornerShape(10.dp),
-                        color = if (active) ElectricCyan.copy(alpha = 0.2f) else StageSurfaceHigh,
-                        border = BorderStroke(1.dp, if (active) ElectricCyan else StageSurfaceBorder),
+                        color = if (active) palette.accent.copy(alpha = 0.2f) else palette.surfaceHigh,
+                        border = BorderStroke(1.dp, if (active) palette.accent else palette.surfaceBorder),
                         modifier = Modifier.height(48.dp).testTag("mode_chip_${mode.name.lowercase()}")
                     ) {
                         Box(
@@ -759,7 +759,7 @@ private fun SelectedSongDetailPane(
                             Text(
                                 text = mode.labelEs,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (active) ElectricCyan else TextSecondary
+                                color = if (active) palette.accent else TextSecondary
                             )
                         }
                     }
@@ -807,8 +807,8 @@ private fun SelectedSongDetailPane(
             onClick = onStartSong,
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = ElectricCyan,
-                contentColor = ObsidianBg
+                containerColor = palette.accent,
+                contentColor = palette.background
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -854,7 +854,7 @@ private fun SongCoverThumb(song: SongEntry, modifier: Modifier) {
             Icon(
                 painter = painterResource(R.drawable.ic_music_note),
                 contentDescription = stringResource(R.string.cd_album_cover),
-                tint = ElectricCyan,
+                tint = LocalVisualTheme.current.accent,
                 modifier = Modifier.size(28.dp)
             )
         }

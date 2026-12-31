@@ -82,4 +82,13 @@
     <string name="btn_cheats_reset">DESACTIVAR TODO</string>
     <string name="badge_cheats_active">CHEATS</string>
     <string name="badge_results_cheated">PARTIDA MODIFICADA (SIN RÉCORD)</string>
+    <string name="label_gem_style">Estilo de gemas</string>
+    <string name="label_visual_theme">Tema visual</string>
+    <string name="label_custom_bg">Fondo personalizado</string>
+    <string name="desc_custom_bg">Elige una imagen de tu galería para usarla como fondo del escenario.</string>
+    <string name="btn_pick_bg">ELEGIR IMAGEN</string>
+    <string name="btn_reset_bg">Usar fondo por defecto</string>
+    <string name="label_bg_dim">Oscuridad del fondo</string>
+    <string name="label_bg_on_menu">Mostrar también en el menú</string>
+    <string name="desc_bg_on_menu">Usa tu imagen personalizada también en la pantalla principal.</string>
 </resources>

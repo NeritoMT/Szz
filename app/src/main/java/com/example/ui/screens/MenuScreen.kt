@@ -45,20 +45,20 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.PlayMode
-import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.LaneColors
-import com.example.ui.theme.NeonMagenta
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.StageSurface
-import com.example.ui.theme.StageSurfaceBorder
+import com.example.ui.theme.LocalVisualTheme
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import java.io.File
 
 @Composable
 fun MenuScreen(
     songCount: Int,
     playMode: PlayMode,
     isFullscreen: Boolean,
+    customBackgroundPath: String? = null,
+    backgroundDim: Float = 0.68f,
+    applyBgToMenu: Boolean = true,
     onPlayClick: () -> Unit,
     onImportZipClick: () -> Unit,
     onImportFolderClick: () -> Unit,
@@ -67,18 +67,26 @@ fun MenuScreen(
     onToggleFullscreen: () -> Unit,
     onTogglePlayMode: () -> Unit
 ) {
+    val palette = LocalVisualTheme.current
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_stage_bg_1798689822554)
     } else null
+    val customBgFile = if (applyBgToMenu && !customBackgroundPath.isNullOrBlank()) {
+        File(customBackgroundPath).takeIf { it.exists() }
+    } else null
+    val bgModel: Any = customBgFile ?: R.drawable.img_stage_bg_1798689822554
+    val scrimMid = (backgroundDim * 0.72f).coerceIn(0.2f, 0.85f)
+    val scrimTop = (backgroundDim * 0.92f).coerceIn(0.32f, 0.92f)
+    val scrimBot = (backgroundDim * 1.18f).coerceIn(0.55f, 0.95f)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(palette.background)
     ) {
-        // Full-bleed concert stage artwork
+        // Full-bleed concert stage artwork or user-picked custom image
         AsyncImage(
-            model = R.drawable.img_stage_bg_1798689822554,
+            model = bgModel,
             contentDescription = stringResource(R.string.cd_stage_bg),
             placeholder = previewPainter,
             error = previewPainter,
@@ -92,9 +100,9 @@ fun MenuScreen(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            ObsidianBg.copy(alpha = 0.65f),
-                            ObsidianBg.copy(alpha = 0.42f),
-                            ObsidianBg.copy(alpha = 0.88f)
+                            palette.background.copy(alpha = scrimTop),
+                            palette.background.copy(alpha = scrimMid),
+                            palette.background.copy(alpha = scrimBot)
                         )
                     )
                 )
@@ -116,8 +124,8 @@ fun MenuScreen(
                 Surface(
                     onClick = onTogglePlayMode,
                     shape = RoundedCornerShape(50),
-                    color = StageSurface.copy(alpha = 0.78f),
-                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.5f)),
+                    color = palette.surface.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.5f)),
                     modifier = Modifier.testTag("menu_mode_toggle")
                 ) {
                     Row(
@@ -128,7 +136,7 @@ fun MenuScreen(
                         Icon(
                             painter = painterResource(R.drawable.ic_graphic_eq),
                             contentDescription = null,
-                            tint = ElectricCyan,
+                            tint = palette.accent,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
@@ -142,8 +150,8 @@ fun MenuScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = StageSurface.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, StageSurfaceBorder)
+                        color = palette.surface.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, palette.surfaceBorder)
                     ) {
                         Text(
                             text = "$songCount canciones · .CHART / .MID",
@@ -199,7 +207,7 @@ fun MenuScreen(
                 Text(
                     text = stringResource(R.string.tagline).uppercase(),
                     style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 2.4.sp),
-                    color = ElectricCyan
+                    color = palette.accent
                 )
             }
 
@@ -213,8 +221,8 @@ fun MenuScreen(
                     onClick = onPlayClick,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ElectricCyan,
-                        contentColor = ObsidianBg
+                        containerColor = palette.accent,
+                        contentColor = palette.background
                     ),
                     modifier = Modifier
                         .height(58.dp)
@@ -234,16 +242,16 @@ fun MenuScreen(
                 OutlinedButton(
                     onClick = onImportZipClick,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.5.dp, NeonMagenta.copy(alpha = 0.8f)),
+                    border = BorderStroke(1.5.dp, palette.accentSecondary.copy(alpha = 0.8f)),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = StageSurface.copy(alpha = 0.72f),
+                        containerColor = palette.surface.copy(alpha = 0.72f),
                         contentColor = TextPrimary
                     ),
                     modifier = Modifier
                         .height(54.dp)
                         .testTag("menu_import_zip_button")
                 ) {
-                    Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(20.dp))
+                    Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, tint = palette.accentSecondary, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.btn_import_zip), style = MaterialTheme.typography.labelLarge)
                 }
@@ -253,16 +261,16 @@ fun MenuScreen(
                 OutlinedButton(
                     onClick = onImportFolderClick,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, StageSurfaceBorder),
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = StageSurface.copy(alpha = 0.72f),
+                        containerColor = palette.surface.copy(alpha = 0.72f),
                         contentColor = TextPrimary
                     ),
                     modifier = Modifier
                         .height(54.dp)
                         .testTag("menu_import_folder_button")
                 ) {
-                    Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(20.dp))
+                    Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("CARPETA", style = MaterialTheme.typography.labelLarge)
                 }
@@ -272,9 +280,9 @@ fun MenuScreen(
                 OutlinedButton(
                     onClick = onCalibrateClick,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, StageSurfaceBorder),
+                    border = BorderStroke(1.dp, palette.surfaceBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = StageSurface.copy(alpha = 0.72f),
+                        containerColor = palette.surface.copy(alpha = 0.72f),
                         contentColor = TextPrimary
                     ),
                     modifier = Modifier
@@ -293,7 +301,7 @@ fun MenuScreen(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(StageSurface.copy(alpha = 0.78f))
+                        .background(palette.surface.copy(alpha = 0.78f))
                         .testTag("menu_settings_button")
                 ) {
                     Icon(

@@ -9,6 +9,7 @@ import com.example.audio.RhythmAudioEngine
 import com.example.chart.ChartParser
 import com.example.chart.MidiParser
 import com.example.chart.SongImporter
+import com.example.data.BackgroundImageStore
 import com.example.data.LocalPreferencesStore
 import com.example.model.ChartFormat
 import com.example.model.Difficulty
@@ -154,6 +155,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearStatusMessage() {
         _uiState.value = _uiState.value.copy(statusMessage = null)
+    }
+
+    fun setCustomBackground(uri: Uri) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                loadingMessage = "Guardando fondo personalizado...",
+                loadingCurrent = 0,
+                loadingTotal = 0,
+                canCancelLoading = false
+            )
+            val savedPath = withContext(Dispatchers.IO) {
+                BackgroundImageStore.saveFromUri(getApplication(), uri)
+            }
+            if (savedPath != null) {
+                updateSettings { it.copy(customBackgroundPath = savedPath) }
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    statusMessage = "Fondo personalizado aplicado"
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    statusMessage = "No se pudo cargar esa imagen"
+                )
+            }
+        }
+    }
+
+    fun clearCustomBackground() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                BackgroundImageStore.clear(getApplication())
+            }
+            updateSettings { it.copy(customBackgroundPath = null) }
+            _uiState.value = _uiState.value.copy(statusMessage = "Fondo por defecto restaurado")
+        }
     }
 
     fun cancelImport() {

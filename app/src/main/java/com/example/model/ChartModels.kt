@@ -33,6 +33,21 @@ enum class NoteModifier(val labelEs: String) {
     ALL_STRUMS("Solo Rasgueo")
 }
 
+enum class GemStyle(val labelEs: String) {
+    DISC_3D("Disco 3D"),
+    HEXAGON("Hexágono"),
+    DIAMOND("Diamante"),
+    CLASSIC("Clásico")
+}
+
+enum class VisualThemeId(val labelEs: String) {
+    CYBER_NEON("Neón"),
+    SYNTHWAVE("Synthwave"),
+    EMERALD_MATRIX("Matriz"),
+    INFERNO("Infierno"),
+    ARCTIC_ICE("Ártico")
+}
+
 data class CheatSettings(
     val autoplay: Boolean = false,
     val infiniteStarPower: Boolean = false,
@@ -372,6 +387,11 @@ data class GameSettings(
     val skipDuplicates: Boolean = true,
     val importCovers: Boolean = true,
     val maxSubfolderDepth: Int = 5,
+    val gemStyle: GemStyle = GemStyle.DISC_3D,
+    val visualTheme: VisualThemeId = VisualThemeId.CYBER_NEON,
+    val customBackgroundPath: String? = null,
+    val backgroundDim: Float = 0.68f,
+    val applyBgToMenu: Boolean = true,
     val cheats: CheatSettings = CheatSettings(),
     val keyBindings: KeyBindings = defaultKeyBindings()
 )

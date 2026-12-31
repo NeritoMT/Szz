@@ -14,14 +14,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.example.game.GameplaySession
-import com.example.model.NoteType
 import com.example.model.PlayMode
-import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.FretOpen
-import com.example.ui.theme.LaneColors
-import com.example.ui.theme.StarPowerCyan
-import kotlin.math.PI
-import kotlin.math.cos
+import com.example.ui.theme.LocalVisualTheme
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -36,6 +31,7 @@ fun HighwayCanvas(
     session: GameplaySession,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalVisualTheme.current
     Canvas(modifier = modifier.fillMaxSize()) {
         // Read frameTick so ONLY this draw scope invalidates at 60-120Hz
         @Suppress("UNUSED_VARIABLE")
@@ -99,9 +95,9 @@ fun HighwayCanvas(
             path = deckPath,
             brush = Brush.verticalGradient(
                 colors = if (spActive) {
-                    listOf(Color(0xD9062436), Color(0xF007182B), Color(0xFA030B17))
+                    listOf(palette.spDeckTop, palette.spDeckMid, palette.spDeckBottom)
                 } else {
-                    listOf(Color(0xD90D1020), Color(0xF00B0D18), Color(0xFA06070F))
+                    listOf(palette.deckTop, palette.deckMid, palette.deckBottom)
                 },
                 startY = horizonY,
                 endY = bottomY
@@ -113,7 +109,7 @@ fun HighwayCanvas(
             val flash = session.laneFlash[lane]
             val pressed = session.lanePressed[lane]
             if (pressed || flash > 0.02f) {
-                val laneCol = if (spActive) StarPowerCyan else LaneColors[lane]
+                val laneCol = if (spActive) palette.starPowerColor else palette.laneColors[lane]
                 val topL = laneCenterX(lane, horizonY) - (topHalfW * 0.2f)
                 val topR = laneCenterX(lane, horizonY) + (topHalfW * 0.2f)
                 val botL = laneCenterX(lane, bottomY) - (bottomHalfW * 0.2f)
@@ -141,12 +137,12 @@ fun HighwayCanvas(
         if (session.openFlash > 0.02f) {
             drawPath(
                 path = deckPath,
-                color = (if (spActive) StarPowerCyan else FretOpen).copy(alpha = session.openFlash * 0.22f)
+                color = (if (spActive) palette.starPowerColor else FretOpen).copy(alpha = session.openFlash * 0.22f)
             )
         }
 
         // 2. Lane dividers & glowing metallic outer rails
-        val railColor = if (spActive) StarPowerCyan else Color(0xFF4F608F)
+        val railColor = if (spActive) palette.starPowerColor else palette.railColor
         for (i in 1..4) {
             val topX = centerX - topHalfW + (topHalfW * 2f) * (i / 5f)
             val botX = centerX - bottomHalfW + (bottomHalfW * 2f) * (i / 5f)
@@ -193,7 +189,7 @@ fun HighwayCanvas(
         // 4. Strikeline Receptor Bar
         val hitLaneW = (hitHalfW * 2f) / 5f
         drawLine(
-            color = (if (spActive) StarPowerCyan else Color.White).copy(alpha = 0.28f),
+            color = (if (spActive) palette.starPowerColor else Color.White).copy(alpha = 0.28f),
             start = Offset(centerX - hitHalfW, hitY),
             end = Offset(centerX + hitHalfW, hitY),
             strokeWidth = 4f
@@ -203,7 +199,7 @@ fun HighwayCanvas(
             val rx = laneCenterX(lane, hitY)
             val pressed = session.lanePressed[lane]
             val flash = session.laneFlash[lane]
-            val col = if (spActive) StarPowerCyan else LaneColors[lane]
+            val col = if (spActive) palette.starPowerColor else palette.laneColors[lane]
             val radX = (hitLaneW * 0.36f * receptorScale).coerceAtMost(hitLaneW * 0.46f)
             val radY = (radX * 0.42f).coerceAtLeast(11f)
 
@@ -256,7 +252,7 @@ fun HighwayCanvas(
             val pulse = if (session.noteHeld[i]) (0.78f + 0.22f * sin(nowSec * 36.0).toFloat()) else 0.72f
 
             if (note.isOpen) {
-                val col = if (isSpNote) StarPowerCyan else FretOpen
+                val col = if (isSpNote) palette.starPowerColor else FretOpen
                 val wH = halfWidthAtY(yHead) * 0.34f
                 val wT = halfWidthAtY(yTail) * 0.34f
                 val path = Path().apply {
@@ -275,7 +271,7 @@ fun HighwayCanvas(
                     val lTailY = projectY(timeToProgress(lEndDt.coerceAtMost(leadTimeSec))).coerceAtLeast(horizonY)
                     if (yHead <= lTailY + 2f) continue
 
-                    val col = if (isSpNote) StarPowerCyan else LaneColors[lane]
+                    val col = if (isSpNote) palette.starPowerColor else palette.laneColors[lane]
                     val xH = laneCenterX(lane, yHead)
                     val xT = laneCenterX(lane, lTailY)
                     val wH = ((halfWidthAtY(yHead) * 2f) / 5f) * 0.14f
@@ -324,7 +320,7 @@ fun HighwayCanvas(
 
             if (note.isOpen) {
                 // Full-width laser bar for open notes
-                val barCol = if (isSpNote) StarPowerCyan else FretOpen
+                val barCol = if (isSpNote) palette.starPowerColor else FretOpen
                 val barH = (16f * scale + 5f).coerceAtLeast(6f)
                 drawRoundRect(
                     color = barCol.copy(alpha = 0.35f),
@@ -368,15 +364,20 @@ fun HighwayCanvas(
                 for (lane in 0..4) {
                     if (!note.hasLane(lane)) continue
                     val x = laneCenterX(lane, y)
-                    val col = if (isSpNote) StarPowerCyan else LaneColors[lane]
+                    val col = if (isSpNote) palette.starPowerColor else palette.laneColors[lane]
                     val rx = (laneW * 0.34f * receptorScale).coerceAtLeast(5f)
                     val ry = (rx * 0.44f).coerceAtLeast(3.5f)
 
-                    if (isSpNote && note.starPowerPhraseIndex >= 0) {
-                        drawStarGem(Offset(x, y), rx * 1.15f, ry * 1.35f, col, note.type)
-                    } else {
-                        drawGem(Offset(x, y), rx, ry, col, note.type)
-                    }
+                    drawStyledGem(
+                        style = settings.gemStyle,
+                        center = Offset(x, y),
+                        rx = rx,
+                        ry = ry,
+                        color = col,
+                        type = note.type,
+                        isStarPhrase = isSpNote && note.starPowerPhraseIndex >= 0,
+                        accentColor = palette.accent
+                    )
                 }
             }
         }
@@ -397,104 +398,12 @@ fun HighwayCanvas(
         // Horizon fade cap
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF07080F), Color.Transparent),
+                colors = listOf(palette.horizonFade, Color.Transparent),
                 startY = (horizonY - 8f).coerceAtLeast(0f),
                 endY = horizonY + 55f
             ),
             topLeft = Offset(centerX - topHalfW * 2f, 0f),
             size = Size(topHalfW * 4f, horizonY + 55f)
-        )
-    }
-}
-
-private fun DrawScope.drawGem(
-    center: Offset,
-    rx: Float,
-    ry: Float,
-    color: Color,
-    type: NoteType
-) {
-    // Dark base shadow rim
-    drawOval(
-        color = Color.Black.copy(alpha = 0.72f),
-        topLeft = Offset(center.x - rx * 1.08f, center.y - ry * 1.02f),
-        size = Size(rx * 2.16f, ry * 2.28f)
-    )
-    // Main colored gem body
-    drawOval(
-        brush = Brush.verticalGradient(
-            colors = listOf(color.copy(alpha = 1f), color.copy(alpha = 0.72f)),
-            startY = center.y - ry,
-            endY = center.y + ry
-        ),
-        topLeft = Offset(center.x - rx, center.y - ry),
-        size = Size(rx * 2f, ry * 2f)
-    )
-    // Outer white highlight rim
-    drawOval(
-        color = if (type == NoteType.TAP) ElectricCyan else Color.White.copy(alpha = 0.82f),
-        topLeft = Offset(center.x - rx, center.y - ry),
-        size = Size(rx * 2f, ry * 2f),
-        style = Stroke(width = if (type == NoteType.TAP) 3.4f else 2.2f)
-    )
-
-    when (type) {
-        NoteType.HOPO -> {
-            // Prominent glowing white top cap for HOPO notes
-            drawOval(
-                color = Color.White,
-                topLeft = Offset(center.x - rx * 0.56f, center.y - ry * 0.62f),
-                size = Size(rx * 1.12f, ry * 0.9f)
-            )
-        }
-        NoteType.TAP -> {
-            // Translucent dark ring + glowing cyan inner core for Tap notes
-            drawOval(
-                color = Color(0xCC060913),
-                topLeft = Offset(center.x - rx * 0.52f, center.y - ry * 0.52f),
-                size = Size(rx * 1.04f, ry * 1.04f)
-            )
-            drawCircle(
-                color = Color.White,
-                radius = (ry * 0.34f).coerceAtLeast(2f),
-                center = center
-            )
-        }
-        NoteType.STRUM -> {
-            // Classic solid core highlight
-            drawOval(
-                color = Color.White.copy(alpha = 0.55f),
-                topLeft = Offset(center.x - rx * 0.5f, center.y - ry * 0.45f),
-                size = Size(rx, ry * 0.72f)
-            )
-        }
-    }
-}
-
-private fun DrawScope.drawStarGem(
-    center: Offset,
-    rx: Float,
-    ry: Float,
-    color: Color,
-    type: NoteType
-) {
-    val path = Path()
-    val spikes = 5
-    for (i in 0 until spikes * 2) {
-        val angle = -PI / 2.0 + i * (PI / spikes)
-        val mult = if (i % 2 == 0) 1.15f else 0.54f
-        val px = center.x + (cos(angle) * rx * mult).toFloat()
-        val py = center.y + (sin(angle) * ry * mult).toFloat()
-        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-    }
-    path.close()
-    drawPath(path, color = color)
-    drawPath(path, color = Color.White, style = Stroke(width = 2.4f))
-    if (type == NoteType.HOPO || type == NoteType.TAP) {
-        drawCircle(
-            color = if (type == NoteType.TAP) ElectricCyan else Color.White,
-            radius = (ry * 0.35f).coerceAtLeast(2f),
-            center = center
         )
     }
 }
