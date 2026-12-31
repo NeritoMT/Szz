@@ -27,11 +27,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -479,7 +475,7 @@ fun GameplayScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Bolt,
+                            painter = painterResource(R.drawable.ic_bolt),
                             contentDescription = stringResource(R.string.btn_star_power),
                             tint = if (spReady || hud.isStarPowerActive) StarPowerCyan else TextSecondary,
                             modifier = Modifier.size(18.dp)
@@ -576,7 +572,7 @@ fun GameplayScreen(
                         .testTag("gameplay_pause_btn")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Pause,
+                        painter = painterResource(R.drawable.ic_pause),
                         contentDescription = stringResource(R.string.cd_pause),
                         tint = TextPrimary
                     )
@@ -665,7 +661,7 @@ fun GameplayScreen(
                                 modifier = Modifier.height(48.dp).testTag("pause_cheats_btn")
                             ) {
                                 Icon(
-                                    Icons.Default.AutoAwesome,
+                                    painter = painterResource(R.drawable.ic_auto_awesome),
                                     contentDescription = stringResource(R.string.cd_cheats),
                                     tint = if (settings.cheats.hasAnyActive) NeonGold else TextPrimary,
                                     modifier = Modifier.size(18.dp)
@@ -677,7 +673,7 @@ fun GameplayScreen(
                                 border = BorderStroke(1.dp, StageSurfaceBorder),
                                 modifier = Modifier.height(48.dp).testTag("pause_restart_btn")
                             ) {
-                                Icon(Icons.Default.Replay, contentDescription = stringResource(R.string.btn_restart), tint = TextPrimary, modifier = Modifier.size(18.dp))
+                                Icon(painterResource(R.drawable.ic_replay), contentDescription = stringResource(R.string.btn_restart), tint = TextPrimary, modifier = Modifier.size(18.dp))
                             }
                             OutlinedButton(
                                 onClick = onExitToSetlist,

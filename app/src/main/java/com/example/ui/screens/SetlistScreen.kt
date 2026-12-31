@@ -27,17 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -191,7 +184,7 @@ fun SetlistScreen(
                             .testTag("setlist_cheats_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.AutoAwesome,
+                            painter = painterResource(R.drawable.ic_auto_awesome),
                             contentDescription = stringResource(R.string.cd_cheats),
                             tint = if (cheatsActive) NeonGold else TextSecondary
                         )
@@ -205,7 +198,7 @@ fun SetlistScreen(
                             .testTag("setlist_import_options_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Tune,
+                            painter = painterResource(R.drawable.ic_tune),
                             contentDescription = stringResource(R.string.cd_import_options),
                             tint = ElectricCyan
                         )
@@ -217,7 +210,7 @@ fun SetlistScreen(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier.height(48.dp).testTag("setlist_import_folder_btn")
                     ) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = if (settings.scanSubfolders) "Carpeta+" else "Carpeta",
@@ -232,7 +225,7 @@ fun SetlistScreen(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         modifier = Modifier.height(48.dp).testTag("setlist_import_zip_btn")
                     ) {
-                        Icon(Icons.Default.UploadFile, contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Importar .zip", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     }
@@ -480,7 +473,7 @@ private fun ImportOptionsDialog(
                         colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("dialog_choose_folder_btn")
                     ) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.btn_choose_folder), style = MaterialTheme.typography.labelLarge)
                     }
@@ -490,7 +483,7 @@ private fun ImportOptionsDialog(
                         border = BorderStroke(1.dp, NeonMagenta.copy(alpha = 0.8f)),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("dialog_choose_zip_btn")
                     ) {
-                        Icon(Icons.Default.UploadFile, contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.btn_choose_zip), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     }
@@ -676,7 +669,7 @@ private fun SelectedSongDetailPane(
             if (!song.isBuiltIn) {
                 IconButton(onClick = onDeleteSong, modifier = Modifier.testTag("delete_song_btn")) {
                     Icon(
-                        imageVector = Icons.Default.DeleteOutline,
+                        painter = painterResource(R.drawable.ic_delete_outline),
                         contentDescription = stringResource(R.string.label_delete_song),
                         tint = FretRed
                     )
@@ -782,12 +775,21 @@ private fun SelectedSongDetailPane(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         repeat(5) { idx ->
-                            Icon(
-                                imageVector = if (idx < bestRecord.stars) Icons.Default.Star else Icons.Outlined.StarOutline,
-                                contentDescription = null,
-                                tint = if (idx < bestRecord.stars) NeonGold else TextMuted,
-                                modifier = Modifier.size(14.dp)
-                            )
+                            if (idx < bestRecord.stars) {
+                                Icon(
+                                    imageVector = Icons.Default.Star,
+                                    contentDescription = null,
+                                    tint = NeonGold,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_star_outline),
+                                    contentDescription = null,
+                                    tint = TextMuted,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -850,7 +852,7 @@ private fun SongCoverThumb(song: SongEntry, modifier: Modifier) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.MusicNote,
+                painter = painterResource(R.drawable.ic_music_note),
                 contentDescription = stringResource(R.string.cd_album_cover),
                 tint = ElectricCyan,
                 modifier = Modifier.size(28.dp)

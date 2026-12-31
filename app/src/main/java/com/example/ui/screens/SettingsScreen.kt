@@ -26,10 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +59,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -414,7 +411,7 @@ private fun CalibrationAndAudioTab(
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.height(48.dp).testTag("calibration_tap_btn")
                             ) {
-                                Icon(Icons.Default.TouchApp, contentDescription = null)
+                                Icon(painterResource(R.drawable.ic_touch_app), contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
                                 Text("TOCAR", style = MaterialTheme.typography.labelLarge)
                             }
@@ -654,7 +651,7 @@ private fun LibrarySettingsTab(
                 colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
                 modifier = Modifier.height(48.dp).testTag("library_import_folder_btn")
             ) {
-                Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.btn_choose_folder), style = MaterialTheme.typography.labelLarge)
             }
@@ -664,7 +661,7 @@ private fun LibrarySettingsTab(
                 border = BorderStroke(1.dp, NeonMagenta.copy(alpha = 0.8f)),
                 modifier = Modifier.height(48.dp).testTag("library_import_zip_btn")
             ) {
-                Icon(Icons.Default.UploadFile, contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
+                Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.btn_choose_zip), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
             }
@@ -682,7 +679,7 @@ private fun LibrarySettingsTab(
                 modifier = Modifier.height(48.dp).testTag("library_clear_btn")
             ) {
                 Icon(
-                    Icons.Default.DeleteOutline,
+                    painterResource(R.drawable.ic_delete_outline),
                     contentDescription = null,
                     tint = if (importedSongCount > 0) FretRed else TextMuted,
                     modifier = Modifier.size(18.dp)

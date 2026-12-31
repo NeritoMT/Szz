@@ -14,10 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -62,7 +61,7 @@ fun CheatsDialog(
         textContentColor = TextPrimary,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = NeonGold, modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ic_auto_awesome), contentDescription = null, tint = NeonGold, modifier = Modifier.size(22.dp))
                 Text(
                     text = stringResource(R.string.dialog_cheats_title),
                     style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 1.2.sp)

@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -35,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -96,12 +95,21 @@ fun ResultsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     repeat(5) { i ->
                         val filled = i < result.stars
-                        Icon(
-                            imageVector = if (filled) Icons.Default.Star else Icons.Outlined.StarOutline,
-                            contentDescription = null,
-                            tint = if (filled) NeonGold else Color(0xFF394263),
-                            modifier = Modifier.size(34.dp)
-                        )
+                        if (filled) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = null,
+                                tint = NeonGold,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_star_outline),
+                                contentDescription = null,
+                                tint = Color(0xFF394263),
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
                     }
                     if (result.fullCombo) {
                         Spacer(Modifier.width(8.dp))
@@ -221,7 +229,7 @@ fun ResultsScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
                     modifier = Modifier.height(52.dp).width(190.dp).testTag("results_retry_btn")
                 ) {
-                    Icon(Icons.Default.Replay, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(painterResource(R.drawable.ic_replay), contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.btn_retry), style = MaterialTheme.typography.labelLarge)
                 }

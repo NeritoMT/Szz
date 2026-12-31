@@ -18,14 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -132,7 +126,7 @@ fun MenuScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.GraphicEq,
+                            painter = painterResource(R.drawable.ic_graphic_eq),
                             contentDescription = null,
                             tint = ElectricCyan,
                             modifier = Modifier.size(18.dp)
@@ -163,7 +157,7 @@ fun MenuScreen(
                         modifier = Modifier.testTag("menu_fullscreen_btn")
                     ) {
                         Icon(
-                            imageVector = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            painter = painterResource(if (isFullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen),
                             contentDescription = stringResource(R.string.btn_fullscreen),
                             tint = TextPrimary
                         )
@@ -249,7 +243,7 @@ fun MenuScreen(
                         .height(54.dp)
                         .testTag("menu_import_zip_button")
                 ) {
-                    Icon(Icons.Default.UploadFile, contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(20.dp))
+                    Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.btn_import_zip), style = MaterialTheme.typography.labelLarge)
                 }
@@ -268,7 +262,7 @@ fun MenuScreen(
                         .height(54.dp)
                         .testTag("menu_import_folder_button")
                 ) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(20.dp))
+                    Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("CARPETA", style = MaterialTheme.typography.labelLarge)
                 }
@@ -287,7 +281,7 @@ fun MenuScreen(
                         .height(54.dp)
                         .testTag("menu_calibrate_button")
                 ) {
-                    Icon(Icons.Default.Tune, contentDescription = null, tint = Color(0xFFFFD84A), modifier = Modifier.size(20.dp))
+                    Icon(painterResource(R.drawable.ic_tune), contentDescription = null, tint = Color(0xFFFFD84A), modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.btn_calibrate), style = MaterialTheme.typography.labelLarge)
                 }
