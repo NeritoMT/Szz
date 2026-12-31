@@ -13,22 +13,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.sp
 import com.example.game.GameplaySession
 import com.example.model.NoteType
 import com.example.model.PlayMode
-import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.FretOpen
-import com.example.ui.theme.JudgeGood
-import com.example.ui.theme.JudgeMiss
-import com.example.ui.theme.JudgeOk
-import com.example.ui.theme.JudgePerfect
 import com.example.ui.theme.LaneColors
 import com.example.ui.theme.StarPowerCyan
 import kotlin.math.PI
@@ -47,8 +36,6 @@ fun HighwayCanvas(
     session: GameplaySession,
     modifier: Modifier = Modifier
 ) {
-    val textMeasurer = rememberTextMeasurer()
-
     Canvas(modifier = modifier.fillMaxSize()) {
         // Read frameTick so ONLY this draw scope invalidates at 60-120Hz
         @Suppress("UNUSED_VARIABLE")
@@ -56,6 +43,7 @@ fun HighwayCanvas(
 
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         val settings = session.settings
         val isClassic = settings.playMode == PlayMode.CLASSIC
 
@@ -393,38 +381,16 @@ fun HighwayCanvas(
             }
         }
 
-        // 7. Particles
-        for (p in session.particles) {
+        // 7. Particles (fixed pre-allocated pool — zero allocations, immune to CME)
+        for (i in session.particles.indices) {
+            val p = session.particles[i]
+            if (!p.active || p.maxLife <= 0f) continue
             val alpha = (p.life / p.maxLife).coerceIn(0f, 1f)
+            val rad = (p.radius * (0.4f + 0.6f * alpha)).coerceAtLeast(0.5f)
             drawCircle(
                 color = p.color.copy(alpha = alpha),
-                radius = p.radius * (0.4f + 0.6f * alpha),
+                radius = rad,
                 center = Offset(p.x, p.y)
-            )
-        }
-
-        // 8. Judgment Popup (floating cleanly above the highway center)
-        val j = session.lastJudgment
-        val jAge = nowSec - session.lastJudgmentTimeSec
-        if (j != null && jAge in 0.0..0.55) {
-            val alpha = (1f - (jAge / 0.55f).toFloat()).coerceIn(0f, 1f)
-            val rise = (jAge * 45.0).toFloat()
-            val label = j.labelEs
-            val color = judgmentColor(j)
-            val style = TextStyle(
-                fontFamily = DisplayFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 26.sp,
-                letterSpacing = 1.5.sp,
-                color = color.copy(alpha = alpha)
-            )
-            val measured = textMeasurer.measure(label, style)
-            drawText(
-                textLayoutResult = measured,
-                topLeft = Offset(
-                    centerX - measured.size.width / 2f,
-                    hitY - h * 0.24f - rise
-                )
             )
         }
 
@@ -432,20 +398,13 @@ fun HighwayCanvas(
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(Color(0xFF07080F), Color.Transparent),
-                startY = horizonY - 8f,
+                startY = (horizonY - 8f).coerceAtLeast(0f),
                 endY = horizonY + 55f
             ),
             topLeft = Offset(centerX - topHalfW * 2f, 0f),
             size = Size(topHalfW * 4f, horizonY + 55f)
         )
     }
-}
-
-private fun judgmentColor(j: com.example.model.Judgment): Color = when (j) {
-    com.example.model.Judgment.PERFECT -> JudgePerfect
-    com.example.model.Judgment.GOOD -> JudgeGood
-    com.example.model.Judgment.OK -> JudgeOk
-    com.example.model.Judgment.MISS -> JudgeMiss
 }
 
 private fun DrawScope.drawGem(

@@ -71,9 +71,14 @@ import com.example.audio.RhythmAudioEngine
 import com.example.game.GameplaySession
 import com.example.game.HudSnapshot
 import com.example.model.GameSettings
+import com.example.model.Judgment
 import com.example.model.PlayMode
 import com.example.ui.components.HighwayCanvas
 import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.JudgeGood
+import com.example.ui.theme.JudgeMiss
+import com.example.ui.theme.JudgeOk
+import com.example.ui.theme.JudgePerfect
 import com.example.ui.theme.LaneColors
 import com.example.ui.theme.NeonGold
 import com.example.ui.theme.ObsidianBg
@@ -107,6 +112,7 @@ fun GameplayScreen(
         if (isPaused) return@LaunchedEffect
         var lastFrameNano = 0L
         var lastHudNano = 0L
+        var lastJudgmentSeq = -1
         while (!session.isFinished && !session.isFailed && !session.isPaused) {
             withFrameNanos { frameNano ->
                 val dtSec = if (lastFrameNano == 0L) 0.016f
@@ -117,9 +123,11 @@ fun GameplayScreen(
                 session.advance(audioSec, dtSec)
                 audioEngine.setGuitarMuted(session.hasGuitarError)
 
-                // Throttle Compose text HUD updates to ~18 Hz while Canvas renders at full 60-120 Hz
-                if (frameNano - lastHudNano > 55_000_000L) {
+                // Push HUD immediately on new judgments or at ~20 Hz for smooth counters
+                val jChanged = session.judgmentSeq != lastJudgmentSeq
+                if (jChanged || frameNano - lastHudNano > 48_000_000L) {
                     lastHudNano = frameNano
+                    lastJudgmentSeq = session.judgmentSeq
                     onUpdateHud(session)
                 }
 
@@ -246,7 +254,9 @@ fun GameplayScreen(
                         else -> baseAlpha
                     }
                     val left = lw * lane + 3f
-                    val boxW = lw - 6f
+                    val boxW = (lw - 6f).coerceAtLeast(1f)
+                    val boxH = (h - 8f).coerceAtLeast(1f)
+                    if (h <= 1f || size.width <= 1f) return@Canvas
 
                     if (fillAlpha > 0.01f) {
                         drawRoundRect(
@@ -256,7 +266,7 @@ fun GameplayScreen(
                                 endY = h
                             ),
                             topLeft = Offset(left, 4f),
-                            size = Size(boxW, h - 8f),
+                            size = Size(boxW, boxH),
                             cornerRadius = CornerRadius(14f, 14f)
                         )
                     }
@@ -264,12 +274,40 @@ fun GameplayScreen(
                         drawRoundRect(
                             color = col.copy(alpha = if (pressed) 0.95f else 0.45f),
                             topLeft = Offset(left, 4f),
-                            size = Size(boxW, h - 8f),
+                            size = Size(boxW, boxH),
                             cornerRadius = CornerRadius(14f, 14f),
                             style = Stroke(width = if (pressed) 4.5f else 2f)
                         )
                     }
                 }
+            }
+        }
+
+        // Judgment Popup rendered safely as native Compose Text (never inside Canvas DrawScope)
+        val popupJudgment = hud.lastJudgment
+        if (popupJudgment != null && hud.judgmentAlpha > 0.02f) {
+            val jColor = when (popupJudgment) {
+                Judgment.PERFECT -> JudgePerfect
+                Judgment.GOOD -> JudgeGood
+                Judgment.OK -> JudgeOk
+                Judgment.MISS -> JudgeMiss
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fretZoneWidthFraction)
+                    .align(Alignment.CenterStart)
+                    .padding(bottom = 52.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = popupJudgment.labelEs,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 28.sp,
+                        letterSpacing = 2.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = jColor.copy(alpha = hud.judgmentAlpha.coerceIn(0f, 1f))
+                )
             }
         }
 

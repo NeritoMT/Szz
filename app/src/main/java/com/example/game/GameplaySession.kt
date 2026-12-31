@@ -26,14 +26,15 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 class Particle(
-    var x: Float,
-    var y: Float,
-    var vx: Float,
-    var vy: Float,
-    var life: Float,
-    var maxLife: Float,
-    var radius: Float,
-    var color: Color
+    var active: Boolean = false,
+    var x: Float = 0f,
+    var y: Float = 0f,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var life: Float = 0f,
+    var maxLife: Float = 1f,
+    var radius: Float = 4f,
+    var color: Color = Color.White
 )
 
 class GameplaySession(
@@ -51,6 +52,7 @@ class GameplaySession(
         const val NOTE_STATE_PENDING = 0
         const val NOTE_STATE_HIT = 1
         const val NOTE_STATE_MISSED = 2
+        private const val PARTICLE_POOL_SIZE = 128
     }
 
     val noteStates = IntArray(notes.size)
@@ -92,14 +94,17 @@ class GameplaySession(
     var lastLaneWidthAtHit: Float = 120f
 
     // Feedback popups
-    var lastJudgment: Judgment? = null
-    var lastJudgmentTimeSec: Double = -10.0
+    @Volatile var lastJudgment: Judgment? = null
+    @Volatile var lastJudgmentTimeSec: Double = -10.0
+    @Volatile var judgmentSeq: Int = 0
     var lastTimingDeltaMs: Int = 0
     var currentSectionName: String = ""
     var sectionBannerTimeSec: Double = -10.0
     var spBurstTimeSec: Double = -10.0
 
-    val particles = ArrayList<Particle>(128)
+    // Pre-allocated fixed particle pool: immune to ConcurrentModificationException and GC spikes
+    val particles: Array<Particle> = Array(PARTICLE_POOL_SIZE) { Particle() }
+    private var particleWriteIdx = 0
     private val rng = Random(42)
 
     private var scanStartIdx = 0
@@ -150,7 +155,8 @@ class GameplaySession(
         noteSustainFinished.fill(false)
         chordHitMask.fill(0)
         phraseFailed.clear()
-        particles.clear()
+        for (i in particles.indices) particles[i].active = false
+        particleWriteIdx = 0
         lanePressed.fill(false)
         laneFlash.fill(0f)
         openFlash = 0f
@@ -173,6 +179,7 @@ class GameplaySession(
         missCount = 0
         lastJudgment = null
         lastJudgmentTimeSec = -10.0
+        judgmentSeq = 0
         currentSectionName = ""
         sectionBannerTimeSec = -10.0
         scanStartIdx = 0
@@ -201,18 +208,17 @@ class GameplaySession(
         if (openFlash > 0f) openFlash = (openFlash - decay).coerceAtLeast(0f)
         if (strumFlash > 0f) strumFlash = (strumFlash - dtSec * 6.0f).coerceAtLeast(0f)
 
-        // Update particles
-        var pi = particles.lastIndex
-        while (pi >= 0) {
-            val p = particles[pi]
+        // Update fixed particle pool
+        for (i in particles.indices) {
+            val p = particles[i]
+            if (!p.active) continue
             p.life -= dtSec
             if (p.life <= 0f) {
-                particles.removeAt(pi)
+                p.active = false
             } else {
                 p.x += p.vx * dtSec
                 p.y += p.vy * dtSec
                 p.vy += 650f * dtSec
-                pi--
             }
         }
 
@@ -353,6 +359,7 @@ class GameplaySession(
             rockMeter = (rockMeter - 0.03f).coerceIn(0f, 1f)
             lastJudgment = Judgment.MISS
             lastJudgmentTimeSec = chartTimeSec
+            judgmentSeq++
         }
     }
 
@@ -451,6 +458,7 @@ class GameplaySession(
 
         lastJudgment = judgment
         lastJudgmentTimeSec = chartTimeSec
+        judgmentSeq++
         lastTimingDeltaMs = (signedDeltaSec * 1000.0).toInt()
         lastHitNoteTime = chartTimeSec
 
@@ -482,6 +490,7 @@ class GameplaySession(
         }
         lastJudgment = Judgment.MISS
         lastJudgmentTimeSec = chartTimeSec
+        judgmentSeq++
     }
 
     private fun findClosestPendingNote(filter: (ChartNote) -> Boolean): Int {
@@ -519,23 +528,22 @@ class GameplaySession(
     }
 
     private fun spawnParticles(cx: Float, cy: Float, color: Color, count: Int) {
-        if (particles.size > 110) return
+        if (!cx.isFinite() || !cy.isFinite()) return
         repeat(count) {
+            val p = particles[particleWriteIdx]
+            particleWriteIdx = (particleWriteIdx + 1) % particles.size
             val angle = -Math.PI * (0.1 + rng.nextDouble() * 0.8)
             val speed = 160f + rng.nextFloat() * 340f
             val life = 0.28f + rng.nextFloat() * 0.26f
-            particles.add(
-                Particle(
-                    x = cx + (rng.nextFloat() - 0.5f) * 18f,
-                    y = cy,
-                    vx = (cos(angle) * speed).toFloat(),
-                    vy = (sin(angle) * speed).toFloat() - 60f,
-                    life = life,
-                    maxLife = life,
-                    radius = 3.5f + rng.nextFloat() * 5.5f,
-                    color = color
-                )
-            )
+            p.x = cx + (rng.nextFloat() - 0.5f) * 18f
+            p.y = cy
+            p.vx = (cos(angle) * speed).toFloat()
+            p.vy = (sin(angle) * speed).toFloat() - 60f
+            p.life = life
+            p.maxLife = life
+            p.radius = 3.5f + rng.nextFloat() * 5.5f
+            p.color = color
+            p.active = true
         }
     }
 

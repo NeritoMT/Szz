@@ -14,6 +14,7 @@ import com.example.model.ChartFormat
 import com.example.model.Difficulty
 import com.example.model.GameResult
 import com.example.model.GameSettings
+import com.example.model.Judgment
 import com.example.model.PlayMode
 import com.example.model.SongBestRecord
 import com.example.model.SongEntry
@@ -43,7 +44,10 @@ data class HudSnapshot(
     val progress: Float = 0f,
     val accuracy: Float = 100f,
     val sectionName: String = "",
-    val showSection: Boolean = false
+    val showSection: Boolean = false,
+    val lastJudgment: Judgment? = null,
+    val judgmentAlpha: Float = 0f,
+    val judgmentSeq: Int = 0
 )
 
 data class UiState(
@@ -328,6 +332,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else 0f
         val showSec = session.currentSectionName.isNotEmpty() &&
             (session.chartTimeSec - session.sectionBannerTimeSec) in 0.0..2.2
+        val jAge = session.chartTimeSec - session.lastJudgmentTimeSec
+        val jAlpha = if (session.lastJudgment != null && jAge in 0.0..0.55) {
+            (1f - (jAge / 0.55f).toFloat()).coerceIn(0f, 1f)
+        } else 0f
         _uiState.value = _uiState.value.copy(
             hud = HudSnapshot(
                 score = session.score,
@@ -339,7 +347,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 progress = progress,
                 accuracy = session.accuracy,
                 sectionName = session.currentSectionName,
-                showSection = showSec
+                showSection = showSec,
+                lastJudgment = if (jAlpha > 0f) session.lastJudgment else null,
+                judgmentAlpha = jAlpha,
+                judgmentSeq = session.judgmentSeq
             )
         )
     }
