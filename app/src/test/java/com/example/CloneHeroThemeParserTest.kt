@@ -89,4 +89,53 @@ class CloneHeroThemeParserTest {
         assertEquals(0xFF00C864L, theme.laneColorsArgb[0])
         assertEquals(0xFFFF3B54L, theme.laneColorsArgb[1]) // default preserved
     }
+
+    @Test
+    fun parsesJsonAndStrikerFallbackKeys() {
+        val json = """
+            {
+              "name": "Cyber Pack",
+              "striker_head_default_green": "#11EE77",
+              "striker_head_default_red": "#EE2244",
+              "background_color": "#0A0514",
+              "flame_color": "#FF66AA",
+              "sp_act_animation": "#33FFFF"
+            }
+        """.trimIndent()
+
+        val theme = CloneHeroThemeParser.parse(
+            text = json,
+            fallbackName = "Fallback",
+            themeId = "json_1",
+            sourceType = ".JSON"
+        )
+
+        assertEquals("Cyber Pack", theme.name)
+        assertEquals(0xFF11EE77L, theme.laneColorsArgb[0])
+        assertEquals(0xFFEE2244L, theme.laneColorsArgb[1])
+        assertEquals(0xFF0A0514L, theme.backgroundArgb)
+        assertEquals(0xFFFF66AAL, theme.flameArgb)
+        assertEquals(0xFF33FFFFL, theme.starPowerArgb)
+        assertEquals(true, theme.hasExplicitColors)
+        assertEquals(listOf("Colores"), theme.visualFeatureLabelsEs())
+    }
+
+    @Test
+    fun appliesNamedPresetForTextureLessGhLarpThemes() {
+        val theme = CloneHeroThemeParser.parse(
+            text = "",
+            fallbackName = "GHWoR Toxic",
+            themeId = "toxic_1",
+            sourceType = "GHLARP",
+            highwayImagePath = "/tmp/hw.png",
+            noteImagePaths = listOf("/tmp/g.png", null, null, null, null),
+            sidebarLeftImagePath = "/tmp/sl.png",
+            flameImagePath = "/tmp/fl.png"
+        )
+
+        assertEquals(true, theme.hasExplicitColors)
+        assertEquals(0xFF66FF2EL, theme.accentArgb)
+        assertEquals(0xFF66FF2EL, theme.flameArgb)
+        assertEquals(listOf("Colores", "Mástil", "Gemas", "Rieles", "Llamas"), theme.visualFeatureLabelsEs())
+    }
 }

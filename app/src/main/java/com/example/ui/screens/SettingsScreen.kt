@@ -85,8 +85,11 @@ import com.example.model.NoteType
 import com.example.model.PlayMode
 import com.example.model.VisualThemeId
 import com.example.model.defaultKeyBindings
-import com.example.ui.components.drawHitFlame
+import com.example.ui.components.drawHighwayRails
+import com.example.ui.components.drawPerspectiveHighway
 import com.example.ui.components.drawStyledGem
+import com.example.ui.components.drawThemeFlame
+import com.example.ui.components.rememberThemeBitmaps
 import com.example.ui.theme.FretRed
 import com.example.ui.theme.LaneColors
 import com.example.ui.theme.LocalVisualTheme
@@ -219,19 +222,13 @@ private fun StyleSettingsTab(
     onDeleteCustomTheme: (String) -> Unit
 ) {
     val palette = LocalVisualTheme.current
-    val customBgFile = remember(settings.customBackgroundPath, palette.backgroundImagePath) {
-        val candidate = settings.customBackgroundPath?.takeIf { it.isNotBlank() } ?: palette.backgroundImagePath
+    val themeBitmaps = rememberThemeBitmaps(palette)
+    val galleryBgPath = settings.customBackgroundPath
+    val customBgFile = remember(galleryBgPath, palette.backgroundImagePath) {
+        val candidate = palette.backgroundImagePath?.takeIf { it.isNotBlank() } ?: galleryBgPath?.takeIf { it.isNotBlank() }
         candidate?.let { File(it) }?.takeIf { it.exists() }
     }
-    val hasGalleryBg = !settings.customBackgroundPath.isNullOrBlank() && File(settings.customBackgroundPath).exists()
-    val previewHighwayBmp: ImageBitmap? = remember(palette.highwayImagePath) {
-        palette.highwayImagePath?.takeIf { it.isNotBlank() }?.let { path ->
-            runCatching {
-                val f = File(path)
-                if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
-            }.getOrNull()
-        }
-    }
+    val hasGalleryBg = !galleryBgPath.isNullOrBlank() && File(galleryBgPath).exists()
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_stage_bg_1798689822554)
     } else null
@@ -433,15 +430,14 @@ private fun StyleSettingsTab(
                                                     style = MaterialTheme.typography.labelLarge,
                                                     color = if (active) palette.accent else TextPrimary
                                                 )
-                                                val extras = buildList {
-                                                    add(chTheme.sourceType)
-                                                    if (chTheme.hasCustomHighway) add("Mástil")
-                                                    if (chTheme.hasCustomBackground) add("Fondo")
-                                                }.joinToString(" · ")
+                                                val extras = (listOf(chTheme.sourceType) + chTheme.visualFeatureLabelsEs())
+                                                    .joinToString(" · ")
                                                 Text(
-                                                    text = extras,
+                                                    text = if (chTheme.visualFeatureLabelsEs().isEmpty()) {
+                                                        "${chTheme.sourceType} · Sin texturas/colores"
+                                                    } else extras,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = TextMuted
+                                                    color = if (chTheme.visualFeatureLabelsEs().isEmpty()) Color(0xFFFFB74D) else TextMuted
                                                 )
                                             }
                                         }
@@ -607,6 +603,10 @@ private fun StyleSettingsTab(
                     lineTo(cx - botHw, botY)
                     close()
                 }
+                fun previewHalfWidthAtY(y: Float): Float {
+                    val t = ((y - topY) / (botY - topY)).coerceIn(0f, 1f)
+                    return topHw + (botHw - topHw) * t
+                }
                 if (settings.showHighwayBacking) {
                     drawPath(
                         path = deck,
@@ -616,19 +616,16 @@ private fun StyleSettingsTab(
                             endY = botY
                         )
                     )
-                    if (previewHighwayBmp != null && previewHighwayBmp.width > 0 && previewHighwayBmp.height > 0) {
-                        clipPath(deck) {
-                            val dw = (botHw * 2f).roundToInt().coerceAtLeast(1)
-                            val dh = (botY - topY).roundToInt().coerceAtLeast(1)
-                            drawImage(
-                                image = previewHighwayBmp,
-                                dstOffset = IntOffset((cx - botHw).roundToInt(), topY.roundToInt()),
-                                dstSize = IntSize(dw, dh),
-                                alpha = 0.72f
-                            )
-                            drawPath(
-                                path = deck,
-                                color = Color.Black.copy(alpha = 0.34f)
+                    themeBitmaps.highway?.let { hwBmp ->
+                        if (hwBmp.width > 0 && hwBmp.height > 0) {
+                            drawPerspectiveHighway(
+                                bmp = hwBmp,
+                                deckPath = deck,
+                                centerX = cx,
+                                topY = topY,
+                                bottomY = botY,
+                                halfWidthAtY = ::previewHalfWidthAtY,
+                                scrollPhase = 0.25f
                             )
                         }
                     }
@@ -646,7 +643,7 @@ private fun StyleSettingsTab(
                 if (settings.showBeatLines) {
                     for (step in listOf(0.30f, 0.50f, 0.72f)) {
                         val y = topY + (botY - topY) * step
-                        val hw = topHw + (botHw - topHw) * step
+                        val hw = previewHalfWidthAtY(y)
                         drawLine(
                             color = Color.White.copy(alpha = 0.22f),
                             start = Offset(cx - hw, y),
@@ -656,17 +653,20 @@ private fun StyleSettingsTab(
                     }
                 }
                 if (settings.showHighwayRails) {
-                    drawLine(Color.Black.copy(alpha = 0.7f), Offset(cx - topHw, topY), Offset(cx - botHw, botY), strokeWidth = 8f)
-                    drawLine(Color.Black.copy(alpha = 0.7f), Offset(cx + topHw, topY), Offset(cx + botHw, botY), strokeWidth = 8f)
-                    drawLine(palette.railColor, Offset(cx - topHw, topY), Offset(cx - botHw, botY), strokeWidth = 4.2f)
-                    drawLine(palette.railColor, Offset(cx + topHw, topY), Offset(cx + botHw, botY), strokeWidth = 4.2f)
-                    drawLine(Color.White.copy(alpha = 0.5f), Offset(cx - topHw + 1f, topY), Offset(cx - botHw + 1f, botY), strokeWidth = 1.3f)
-                    drawLine(Color.White.copy(alpha = 0.5f), Offset(cx + topHw - 1f, topY), Offset(cx + botHw - 1f, botY), strokeWidth = 1.3f)
+                    drawHighwayRails(
+                        centerX = cx,
+                        topHalfW = topHw,
+                        bottomHalfW = botHw,
+                        topY = topY,
+                        bottomY = botY,
+                        railColor = palette.railColor,
+                        leftBmp = themeBitmaps.sidebarLeft,
+                        rightBmp = themeBitmaps.sidebarRight
+                    )
                 }
 
                 fun previewLaneX(lane: Int, y: Float): Float {
-                    val t = ((y - topY) / (botY - topY)).coerceIn(0f, 1f)
-                    val hw = topHw + (botHw - topHw) * t
+                    val hw = previewHalfWidthAtY(y)
                     val lw = (hw * 2f) / 5f
                     return cx - hw + lw * (lane + 0.5f)
                 }
@@ -685,23 +685,31 @@ private fun StyleSettingsTab(
                     isStarPhrase = true,
                     accentColor = palette.accent
                 )
-                drawStyledGem(
-                    style = settings.gemStyle,
-                    center = Offset(previewLaneX(3, backY), backY),
-                    rx = backRx,
-                    ry = backRy,
-                    color = palette.laneColors[3],
-                    type = NoteType.TAP,
-                    isStarPhrase = false,
-                    accentColor = palette.accent
-                )
+                val backTapBmp = themeBitmaps.tapNotes.getOrNull(3) ?: themeBitmaps.notes.getOrNull(3)
+                if (backTapBmp != null) {
+                    val dw = (backRx * 2.25f).roundToInt().coerceAtLeast(4)
+                    val dh = (dw * (backTapBmp.height.toFloat() / backTapBmp.width.coerceAtLeast(1))).roundToInt().coerceIn(4, dw * 2)
+                    drawImage(backTapBmp, dstOffset = IntOffset((previewLaneX(3, backY) - dw * 0.5f).roundToInt(), (backY - dh * 0.5f).roundToInt()), dstSize = IntSize(dw, dh))
+                } else {
+                    drawStyledGem(
+                        style = settings.gemStyle,
+                        center = Offset(previewLaneX(3, backY), backY),
+                        rx = backRx,
+                        ry = backRy,
+                        color = palette.laneColors[3],
+                        type = NoteType.TAP,
+                        isStarPhrase = false,
+                        accentColor = palette.accent
+                    )
+                }
 
-                // Front row: all 5 lane colors showcasing current gem style + hit flame preview on yellow
+                // Front row: all 5 lane colors showcasing custom sprites or selected gem style + flame preview
                 val frontY = h * 0.69f
                 val frontRx = w * 0.068f
                 val frontRy = frontRx * 0.48f
                 if (settings.showHitFlames) {
-                    drawHitFlame(
+                    drawThemeFlame(
+                        customBmp = themeBitmaps.flame,
                         centerX = previewLaneX(2, frontY),
                         baseY = frontY + 4f,
                         radiusX = frontRx * 1.25f,
@@ -717,16 +725,34 @@ private fun StyleSettingsTab(
                         3 -> NoteType.TAP
                         else -> NoteType.STRUM
                     }
-                    drawStyledGem(
-                        style = settings.gemStyle,
-                        center = Offset(previewLaneX(lane, frontY), frontY),
-                        rx = frontRx,
-                        ry = frontRy,
-                        color = palette.laneColors[lane],
-                        type = noteType,
-                        isStarPhrase = false,
-                        accentColor = palette.accent
-                    )
+                    val lx = previewLaneX(lane, frontY)
+                    val customFret = themeBitmaps.frets.getOrNull(lane)
+                    if (customFret != null) {
+                        val fw = (frontRx * 2.35f).roundToInt().coerceAtLeast(4)
+                        val fh = (fw * (customFret.height.toFloat() / customFret.width.coerceAtLeast(1))).roundToInt().coerceIn(4, fw * 2)
+                        drawImage(customFret, dstOffset = IntOffset((lx - fw * 0.5f).roundToInt(), (frontY - fh * 0.5f).roundToInt()), dstSize = IntSize(fw, fh), alpha = 0.65f)
+                    }
+                    val customGem = when (noteType) {
+                        NoteType.HOPO -> themeBitmaps.hopoNotes.getOrNull(lane) ?: themeBitmaps.notes.getOrNull(lane)
+                        NoteType.TAP -> themeBitmaps.tapNotes.getOrNull(lane) ?: themeBitmaps.notes.getOrNull(lane)
+                        NoteType.STRUM -> themeBitmaps.notes.getOrNull(lane)
+                    }
+                    if (customGem != null) {
+                        val gw = (frontRx * 2.28f).roundToInt().coerceAtLeast(4)
+                        val gh = (gw * (customGem.height.toFloat() / customGem.width.coerceAtLeast(1))).roundToInt().coerceIn((frontRy * 1.9f).roundToInt().coerceAtLeast(4), (gw * 1.25f).roundToInt())
+                        drawImage(customGem, dstOffset = IntOffset((lx - gw * 0.5f).roundToInt(), (frontY - gh * 0.52f).roundToInt()), dstSize = IntSize(gw, gh))
+                    } else {
+                        drawStyledGem(
+                            style = settings.gemStyle,
+                            center = Offset(lx, frontY),
+                            rx = frontRx,
+                            ry = frontRy,
+                            color = palette.laneColors[lane],
+                            type = noteType,
+                            isStarPhrase = false,
+                            accentColor = palette.accent
+                        )
+                    }
                 }
             }
             Text(
@@ -903,7 +929,7 @@ private fun HitboxSettingsTab(
                     .padding(horizontal = 6.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                LaneColors.forEachIndexed { i, col ->
+                palette.laneColors.forEachIndexed { i, col ->
                     Box(
                         modifier = Modifier
                             .weight(1f)

@@ -1,38 +1,41 @@
 package com.example.ui.components
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.example.game.GameplaySession
+import com.example.model.NoteType
 import com.example.model.PlayMode
 import com.example.ui.theme.LocalVisualTheme
-import java.io.File
+import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
  * Pure Canvas 60+ FPS perspective 5-lane highway renderer.
- * Draws fretboard deck, metallic rails, beat/measure lines, sustains, chords,
- * HOPOs, tap notes, open laser bars, star power gems, glowing receptors,
- * hit particles, and crisp judgment callouts.
+ * Draws fretboard deck (with optional Clone Hero / GHLarp perspective-scrolling textures),
+ * SP highway swap, custom sidebars/rails, beat/measure lines, sustains, chords,
+ * custom or procedural gems/HOPOs/taps/open bars, custom or procedural frets/receptors,
+ * custom or procedural hit flames, and hit particles.
  */
 @Composable
 fun HighwayCanvas(
@@ -40,14 +43,8 @@ fun HighwayCanvas(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalVisualTheme.current
-    val highwayBitmap: ImageBitmap? = remember(palette.highwayImagePath) {
-        palette.highwayImagePath?.takeIf { it.isNotBlank() }?.let { path ->
-            runCatching {
-                val f = File(path)
-                if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
-            }.getOrNull()
-        }
-    }
+    val bitmaps = rememberThemeBitmaps(palette)
+
     Canvas(modifier = modifier.fillMaxSize()) {
         // Read frameTick so ONLY this draw scope invalidates at 60-120Hz
         @Suppress("UNUSED_VARIABLE")
@@ -61,7 +58,7 @@ fun HighwayCanvas(
 
         // Reserve space on the right for the strum pad in Classic mode
         val boardAreaW = if (isClassic) w * 0.74f else w
-        val centerX = if (isClassic) boardAreaW * 0.50f else w * 0.50f
+        val centerX = boardAreaW * 0.50f
 
         val horizonY = h * 0.09f
         val hitY = h * (1f - (settings.hitboxHeightFraction * 0.62f)).coerceIn(0.64f, 0.85f)
@@ -71,16 +68,14 @@ fun HighwayCanvas(
         val hitHalfW = (boardAreaW * 0.42f * settings.hitboxSizeScale.coerceIn(0.8f, 1.15f))
             .coerceAtMost(boardAreaW * 0.47f)
 
-        // Perspective mapping: t in [0 (horizon) .. 1 (hit line) .. >1 (past hit line)]
+        // Perspective mapping: p in [0 (horizon) .. 1 (hit line) .. >1 (past hit line)]
         fun projectY(p: Float): Float {
             return horizonY + (hitY - horizonY) * p
         }
 
-        // Convert normalized time distance (0 = hit line, 1 = horizon) to perspective p
         fun timeToProgress(timeUntilSec: Double): Float {
             val leadTimeSec = (1.65 / settings.highwaySpeed.coerceIn(0.8f, 2.5f))
             val norm = (timeUntilSec / leadTimeSec).toFloat()
-            // Inverted perspective depth curve so notes accelerate cleanly toward the player
             val inv = (1f - norm).coerceIn(-0.1f, 1.32f)
             return if (inv <= 0f) 0f else inv.pow(2.15f)
         }
@@ -98,7 +93,7 @@ fun HighwayCanvas(
 
         val spActive = session.isStarPowerActive
 
-        // 1. Fretboard trapezoid surface (backing + optional Clone Hero / GHLarp highway texture)
+        // 1. Fretboard trapezoid surface (backing + perspective-scrolling Clone Hero / GHLarp highway texture)
         val bottomHalfW = halfWidthAtY(bottomY)
         val deckPath = Path().apply {
             moveTo(centerX - topHalfW, horizonY)
@@ -107,6 +102,7 @@ fun HighwayCanvas(
             lineTo(centerX - bottomHalfW, bottomY)
             close()
         }
+        val activeHighwayBmp = if (spActive && bitmaps.spHighway != null) bitmaps.spHighway else bitmaps.highway
         if (settings.showHighwayBacking) {
             drawPath(
                 path = deckPath,
@@ -120,37 +116,17 @@ fun HighwayCanvas(
                     endY = bottomY
                 )
             )
-            if (highwayBitmap != null && highwayBitmap.width > 0 && highwayBitmap.height > 0) {
-                clipPath(deckPath) {
-                    val deckW = (bottomHalfW * 2f).coerceAtLeast(1f)
-                    val deckH = (bottomY - horizonY).coerceAtLeast(1f)
-                    val tileH = (deckW * (highwayBitmap.height.toFloat() / highwayBitmap.width.toFloat())).coerceAtLeast(80f)
-                    val scrollSpeedPx = 360f * settings.highwaySpeed.coerceIn(0.8f, 2.5f)
-                    val offsetPx = ((session.chartTimeSec * scrollSpeedPx) % tileH).toFloat()
-                    var yTile = horizonY - tileH + offsetPx
-                    while (yTile < bottomY) {
-                        drawImage(
-                            image = highwayBitmap,
-                            dstOffset = IntOffset((centerX - bottomHalfW).roundToInt(), yTile.roundToInt()),
-                            dstSize = IntSize(deckW.roundToInt(), tileH.roundToInt() + 1),
-                            alpha = if (spActive) 0.45f else 0.72f
-                        )
-                        yTile += tileH
-                    }
-                    // Subtle tint scrim so gems keep high contrast over textured highways
-                    drawPath(
-                        path = deckPath,
-                        brush = Brush.verticalGradient(
-                            colors = if (spActive) {
-                                listOf(palette.spDeckTop.copy(alpha = 0.65f), palette.spDeckBottom.copy(alpha = 0.4f))
-                            } else {
-                                listOf(Color.Black.copy(alpha = 0.52f), Color.Black.copy(alpha = 0.24f))
-                            },
-                            startY = horizonY,
-                            endY = bottomY
-                        )
-                    )
-                }
+            if (activeHighwayBmp != null && activeHighwayBmp.width > 0 && activeHighwayBmp.height > 0) {
+                drawPerspectiveHighway(
+                    bmp = activeHighwayBmp,
+                    deckPath = deckPath,
+                    centerX = centerX,
+                    topY = horizonY,
+                    bottomY = bottomY,
+                    halfWidthAtY = ::halfWidthAtY,
+                    scrollPhase = ((session.chartTimeSec * settings.highwaySpeed.coerceIn(0.8f, 2.5f) * 1.15) % 1.0).toFloat(),
+                    spTint = if (spActive && bitmaps.spHighway == null) palette.starPowerColor else null
+                )
             }
         }
 
@@ -191,13 +167,13 @@ fun HighwayCanvas(
             )
         }
 
-        // 2. Lane dividers (strings) & glossy metallic outer rails (GHLarp / GH3 style)
+        // 2. Lane dividers (strings) & custom sidebars or chrome metallic outer rails
         if (settings.showHighwayBacking) {
             for (i in 1..4) {
                 val topX = centerX - topHalfW + (topHalfW * 2f) * (i / 5f)
                 val botX = centerX - bottomHalfW + (bottomHalfW * 2f) * (i / 5f)
                 drawLine(
-                    color = Color.White.copy(alpha = if (spActive) 0.22f else 0.15f),
+                    color = Color.White.copy(alpha = if (spActive) 0.24f else 0.17f),
                     start = Offset(topX, horizonY),
                     end = Offset(botX, bottomY),
                     strokeWidth = 1.6f
@@ -205,44 +181,15 @@ fun HighwayCanvas(
             }
         }
         if (settings.showHighwayRails) {
-            val railColor = if (spActive) palette.starPowerColor else palette.railColor
-            // Outer beveled metallic sidebars
-            drawLine(
-                color = Color.Black.copy(alpha = 0.72f),
-                start = Offset(centerX - topHalfW, horizonY),
-                end = Offset(centerX - bottomHalfW, bottomY),
-                strokeWidth = 11f
-            )
-            drawLine(
-                color = Color.Black.copy(alpha = 0.72f),
-                start = Offset(centerX + topHalfW, horizonY),
-                end = Offset(centerX + bottomHalfW, bottomY),
-                strokeWidth = 11f
-            )
-            drawLine(
-                color = railColor.copy(alpha = 0.9f),
-                start = Offset(centerX - topHalfW, horizonY),
-                end = Offset(centerX - bottomHalfW, bottomY),
-                strokeWidth = 6f
-            )
-            drawLine(
-                color = railColor.copy(alpha = 0.9f),
-                start = Offset(centerX + topHalfW, horizonY),
-                end = Offset(centerX + bottomHalfW, bottomY),
-                strokeWidth = 6f
-            )
-            // Specular inner chrome gleam
-            drawLine(
-                color = Color.White.copy(alpha = 0.55f),
-                start = Offset(centerX - topHalfW + 1.5f, horizonY),
-                end = Offset(centerX - bottomHalfW + 1.5f, bottomY),
-                strokeWidth = 1.8f
-            )
-            drawLine(
-                color = Color.White.copy(alpha = 0.55f),
-                start = Offset(centerX + topHalfW - 1.5f, horizonY),
-                end = Offset(centerX + bottomHalfW - 1.5f, bottomY),
-                strokeWidth = 1.8f
+            drawHighwayRails(
+                centerX = centerX,
+                topHalfW = topHalfW,
+                bottomHalfW = bottomHalfW,
+                topY = horizonY,
+                bottomY = bottomY,
+                railColor = if (spActive) palette.starPowerColor else palette.railColor,
+                leftBmp = bitmaps.sidebarLeft,
+                rightBmp = bitmaps.sidebarRight
             )
         }
 
@@ -259,7 +206,7 @@ fun HighwayCanvas(
                 if (y < horizonY || y > bottomY) continue
                 val hw = halfWidthAtY(y)
                 drawLine(
-                    color = Color.White.copy(alpha = if (beat.isMeasure) 0.34f else 0.11f),
+                    color = Color.White.copy(alpha = if (beat.isMeasure) 0.36f else 0.13f),
                     start = Offset(centerX - hw, y),
                     end = Offset(centerX + hw, y),
                     strokeWidth = if (beat.isMeasure) 2.8f else 1.2f
@@ -267,7 +214,7 @@ fun HighwayCanvas(
             }
         }
 
-        // 4. Strikeline Receptor Bar
+        // 4. Strikeline Receptor Bar (uses custom fret PNGs when provided by the active theme)
         val hitLaneW = (hitHalfW * 2f) / 5f
         drawLine(
             color = (if (spActive) palette.starPowerColor else Color.White).copy(alpha = 0.28f),
@@ -284,20 +231,33 @@ fun HighwayCanvas(
             val radX = (hitLaneW * 0.36f * receptorScale).coerceAtMost(hitLaneW * 0.46f)
             val radY = (radX * 0.42f).coerceAtLeast(11f)
 
-            // Outer glowing ring
-            drawOval(
-                color = col.copy(alpha = if (pressed) 0.98f else 0.62f),
-                topLeft = Offset(rx - radX, hitY - radY),
-                size = Size(radX * 2f, radY * 2f),
-                style = Stroke(width = if (pressed) 6f else 4f)
-            )
-            // Inner recessed plate
-            drawOval(
-                color = if (pressed || flash > 0.1f) col.copy(alpha = 0.45f + flash * 0.45f) else Color(0xCC0D1020),
-                topLeft = Offset(rx - radX * 0.8f, hitY - radY * 0.8f),
-                size = Size(radX * 1.6f, radY * 1.6f)
-            )
-            // Bright pop ring on hit
+            val customFret = if (pressed || flash > 0.15f) {
+                bitmaps.fretsPressed.getOrNull(lane) ?: bitmaps.frets.getOrNull(lane)
+            } else {
+                bitmaps.frets.getOrNull(lane)
+            }
+            if (customFret != null) {
+                val drawW = (radX * 2.35f).roundToInt().coerceAtLeast(2)
+                val drawH = (drawW * (customFret.height.toFloat() / customFret.width.coerceAtLeast(1))).roundToInt().coerceAtLeast(2)
+                drawImage(
+                    image = customFret,
+                    dstOffset = IntOffset((rx - drawW * 0.5f).roundToInt(), (hitY - drawH * 0.5f).roundToInt()),
+                    dstSize = IntSize(drawW, drawH),
+                    alpha = if (pressed || flash > 0.1f) 1f else 0.92f
+                )
+            } else {
+                drawOval(
+                    color = col.copy(alpha = if (pressed) 0.98f else 0.62f),
+                    topLeft = Offset(rx - radX, hitY - radY),
+                    size = Size(radX * 2f, radY * 2f),
+                    style = Stroke(width = if (pressed) 6f else 4f)
+                )
+                drawOval(
+                    color = if (pressed || flash > 0.1f) col.copy(alpha = 0.45f + flash * 0.45f) else Color(0xCC0D1020),
+                    topLeft = Offset(rx - radX * 0.8f, hitY - radY * 0.8f),
+                    size = Size(radX * 1.6f, radY * 1.6f)
+                )
+            }
             if (flash > 0.05f) {
                 val expand = 1f + (1f - flash) * 0.55f
                 drawOval(
@@ -402,29 +362,39 @@ fun HighwayCanvas(
             val isSpNote = spActive || note.starPowerPhraseIndex >= 0
 
             if (note.isOpen) {
-                // Full-width laser bar for open notes
                 val barCol = if (isSpNote) palette.starPowerColor else palette.openNoteColor
                 val barH = (16f * scale + 5f).coerceAtLeast(6f)
-                drawRoundRect(
-                    color = barCol.copy(alpha = 0.35f),
-                    topLeft = Offset(centerX - hw * 0.96f, y - barH * 0.85f),
-                    size = Size(hw * 1.92f, barH * 1.7f),
-                    cornerRadius = CornerRadius(barH, barH)
-                )
-                drawRoundRect(
-                    color = barCol,
-                    topLeft = Offset(centerX - hw * 0.94f, y - barH * 0.5f),
-                    size = Size(hw * 1.88f, barH),
-                    cornerRadius = CornerRadius(barH * 0.6f, barH * 0.6f)
-                )
-                drawLine(
-                    color = Color.White,
-                    start = Offset(centerX - hw * 0.86f, y),
-                    end = Offset(centerX + hw * 0.86f, y),
-                    strokeWidth = (3.5f * scale + 1f)
-                )
+                val openBmp = bitmaps.openNote
+                if (openBmp != null) {
+                    val drawW = (hw * 1.92f).roundToInt().coerceAtLeast(2)
+                    val drawH = (barH * 1.9f).roundToInt().coerceAtLeast(6)
+                    drawImage(
+                        image = openBmp,
+                        dstOffset = IntOffset((centerX - drawW * 0.5f).roundToInt(), (y - drawH * 0.5f).roundToInt()),
+                        dstSize = IntSize(drawW, drawH),
+                        colorFilter = if (isSpNote) ColorFilter.tint(palette.starPowerColor, BlendMode.SrcAtop) else null
+                    )
+                } else {
+                    drawRoundRect(
+                        color = barCol.copy(alpha = 0.35f),
+                        topLeft = Offset(centerX - hw * 0.96f, y - barH * 0.85f),
+                        size = Size(hw * 1.92f, barH * 1.7f),
+                        cornerRadius = CornerRadius(barH, barH)
+                    )
+                    drawRoundRect(
+                        color = barCol,
+                        topLeft = Offset(centerX - hw * 0.94f, y - barH * 0.5f),
+                        size = Size(hw * 1.88f, barH),
+                        cornerRadius = CornerRadius(barH * 0.6f, barH * 0.6f)
+                    )
+                    drawLine(
+                        color = Color.White,
+                        start = Offset(centerX - hw * 0.86f, y),
+                        end = Offset(centerX + hw * 0.86f, y),
+                        strokeWidth = (3.5f * scale + 1f)
+                    )
+                }
             } else {
-                // Chord connector bar
                 if (note.isChord) {
                     var minL = 5
                     var maxL = -1
@@ -451,21 +421,46 @@ fun HighwayCanvas(
                     val rx = (laneW * 0.34f * receptorScale).coerceAtLeast(5f)
                     val ry = (rx * 0.44f).coerceAtLeast(3.5f)
 
-                    drawStyledGem(
-                        style = settings.gemStyle,
-                        center = Offset(x, y),
-                        rx = rx,
-                        ry = ry,
-                        color = col,
-                        type = note.type,
-                        isStarPhrase = isSpNote && note.starPowerPhraseIndex >= 0,
-                        accentColor = palette.accent
-                    )
+                    val customGem = when (note.type) {
+                        NoteType.HOPO -> bitmaps.hopoNotes.getOrNull(lane) ?: bitmaps.notes.getOrNull(lane)
+                        NoteType.TAP -> bitmaps.tapNotes.getOrNull(lane) ?: bitmaps.notes.getOrNull(lane)
+                        NoteType.STRUM -> bitmaps.notes.getOrNull(lane)
+                    }
+                    if (customGem != null) {
+                        val drawW = (rx * 2.28f).roundToInt().coerceAtLeast(4)
+                        val aspect = customGem.height.toFloat() / customGem.width.coerceAtLeast(1)
+                        val drawH = (drawW * aspect).roundToInt().coerceIn((ry * 1.9f).roundToInt().coerceAtLeast(4), (drawW * 1.25f).roundToInt())
+                        drawImage(
+                            image = customGem,
+                            dstOffset = IntOffset((x - drawW * 0.5f).roundToInt(), (y - drawH * 0.52f).roundToInt()),
+                            dstSize = IntSize(drawW, drawH),
+                            colorFilter = if (isSpNote) ColorFilter.tint(palette.starPowerColor.copy(alpha = 0.72f), BlendMode.Modulate) else null
+                        )
+                        if (isSpNote && note.starPowerPhraseIndex >= 0) {
+                            drawOval(
+                                color = palette.starPowerColor.copy(alpha = 0.85f),
+                                topLeft = Offset(x - rx * 1.15f, y - ry * 1.2f),
+                                size = Size(rx * 2.3f, ry * 2.4f),
+                                style = Stroke(width = 2.6f)
+                            )
+                        }
+                    } else {
+                        drawStyledGem(
+                            style = settings.gemStyle,
+                            center = Offset(x, y),
+                            rx = rx,
+                            ry = ry,
+                            color = col,
+                            type = note.type,
+                            isStarPhrase = isSpNote && note.starPowerPhraseIndex >= 0,
+                            accentColor = palette.accent
+                        )
+                    }
                 }
             }
         }
 
-        // 7. GH3 / GHLarp fiery hit flames erupting from receptors
+        // 7. Hit flames erupting from receptors (uses custom flame.png when available!)
         if (settings.showHitFlames) {
             val baseFlameCol = if (spActive) palette.starPowerColor else palette.flameColor
             for (lane in 0..4) {
@@ -474,7 +469,8 @@ fun HighwayCanvas(
                     val rx = laneCenterX(lane, hitY)
                     val radX = (hitLaneW * 0.36f * receptorScale).coerceAtMost(hitLaneW * 0.46f)
                     val wobble = sin(nowSec * 42.0 + lane * 1.7).toFloat()
-                    drawHitFlame(
+                    drawThemeFlame(
+                        customBmp = bitmaps.flame,
                         centerX = rx,
                         baseY = hitY + 4f,
                         radiusX = radX * 1.15f,
@@ -500,16 +496,149 @@ fun HighwayCanvas(
             )
         }
 
-        // Horizon fade cap
+        // Subtle horizon fade cap
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(palette.horizonFade, Color.Transparent),
                 startY = (horizonY - 8f).coerceAtLeast(0f),
-                endY = horizonY + 55f
+                endY = horizonY + 48f
             ),
             topLeft = Offset(centerX - topHalfW * 2f, 0f),
-            size = Size(topHalfW * 4f, horizonY + 55f)
+            size = Size(topHalfW * 4f, horizonY + 48f)
         )
+    }
+}
+
+/**
+ * Draws a highway bitmap clipped to the trapezoid deck using horizontal perspective slices
+ * so the texture scrolls smoothly in 3D depth toward the player, just like Clone Hero / GHLarp.
+ */
+fun DrawScope.drawPerspectiveHighway(
+    bmp: ImageBitmap,
+    deckPath: Path,
+    centerX: Float,
+    topY: Float,
+    bottomY: Float,
+    halfWidthAtY: (Float) -> Float,
+    scrollPhase: Float,
+    spTint: Color? = null
+) {
+    val totalH = (bottomY - topY).coerceAtLeast(1f)
+    val strips = 24
+    val srcW = bmp.width
+    val srcH = bmp.height
+    clipPath(deckPath) {
+        for (s in 0 until strips) {
+            val t0 = s.toFloat() / strips
+            val t1 = (s + 1).toFloat() / strips
+            val y0 = topY + totalH * t0
+            val y1 = topY + totalH * t1
+            val hw = halfWidthAtY(y1)
+            val left = (centerX - hw - 1f).roundToInt()
+            val width = (hw * 2f + 2f).roundToInt().coerceAtLeast(1)
+            val height = (y1 - y0).roundToInt() + 1
+
+            // Perspective UV mapping: denser texture tiles near the horizon, wider near the bottom
+            val v0 = (t0.pow(1.45f) - scrollPhase + 2f) % 1f
+            val v1 = (t1.pow(1.45f) - scrollPhase + 2f) % 1f
+            val srcY0 = (v0 * srcH).toInt().coerceIn(0, srcH - 1)
+            val srcY1 = (v1 * srcH).toInt().coerceIn(0, srcH)
+            val sliceSrcH = if (srcY1 > srcY0) (srcY1 - srcY0) else (srcH - srcY0).coerceAtLeast(1)
+
+            drawImage(
+                image = bmp,
+                srcOffset = IntOffset(0, srcY0),
+                srcSize = IntSize(srcW, sliceSrcH.coerceAtLeast(1)),
+                dstOffset = IntOffset(left, y0.roundToInt()),
+                dstSize = IntSize(width, height),
+                alpha = 0.96f,
+                colorFilter = spTint?.let { ColorFilter.tint(it.copy(alpha = 0.55f), BlendMode.Modulate) }
+            )
+        }
+        // Very light horizon darkening so notes stay readable while keeping the real texture vibrant
+        drawPath(
+            path = deckPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.Black.copy(alpha = 0.34f),
+                    Color.Black.copy(alpha = 0.08f),
+                    Color.Black.copy(alpha = 0.04f)
+                ),
+                startY = topY,
+                endY = bottomY
+            )
+        )
+    }
+}
+
+/**
+ * Draws custom left/right sidebar images angled along the highway trapezoid edges,
+ * or falls back to beveled chrome metallic double rails.
+ */
+fun DrawScope.drawHighwayRails(
+    centerX: Float,
+    topHalfW: Float,
+    bottomHalfW: Float,
+    topY: Float,
+    bottomY: Float,
+    railColor: Color,
+    leftBmp: ImageBitmap?,
+    rightBmp: ImageBitmap?
+) {
+    fun drawCustomRail(bmp: ImageBitmap, xTop: Float, xBot: Float, isRight: Boolean) {
+        val dx = xBot - xTop
+        val dy = bottomY - topY
+        val len = hypot(dx, dy).coerceAtLeast(1f)
+        val angleDeg = (atan2(dx.toDouble(), dy.toDouble()) * -180.0 / Math.PI).toFloat()
+        val railW = (bmp.width.coerceAtMost(28)).toFloat().coerceAtLeast(14f)
+        withTransform({
+            translate(left = xTop, top = topY)
+            rotate(degrees = angleDeg, pivot = Offset.Zero)
+            if (isRight) scale(scaleX = -1f, scaleY = 1f, pivot = Offset.Zero)
+        }) {
+            drawImage(
+                image = bmp,
+                dstOffset = IntOffset((-railW * 0.65f).roundToInt(), 0),
+                dstSize = IntSize(railW.roundToInt(), len.roundToInt()),
+                alpha = 0.96f
+            )
+        }
+    }
+
+    if (leftBmp != null) {
+        drawCustomRail(leftBmp, centerX - topHalfW, centerX - bottomHalfW, isRight = false)
+        drawCustomRail(rightBmp ?: leftBmp, centerX + topHalfW, centerX + bottomHalfW, isRight = true)
+    } else {
+        drawLine(Color.Black.copy(alpha = 0.72f), Offset(centerX - topHalfW, topY), Offset(centerX - bottomHalfW, bottomY), strokeWidth = 11f)
+        drawLine(Color.Black.copy(alpha = 0.72f), Offset(centerX + topHalfW, topY), Offset(centerX + bottomHalfW, bottomY), strokeWidth = 11f)
+        drawLine(railColor.copy(alpha = 0.92f), Offset(centerX - topHalfW, topY), Offset(centerX - bottomHalfW, bottomY), strokeWidth = 6f)
+        drawLine(railColor.copy(alpha = 0.92f), Offset(centerX + topHalfW, topY), Offset(centerX + bottomHalfW, bottomY), strokeWidth = 6f)
+        drawLine(Color.White.copy(alpha = 0.55f), Offset(centerX - topHalfW + 1.5f, topY), Offset(centerX - bottomHalfW + 1.5f, bottomY), strokeWidth = 1.8f)
+        drawLine(Color.White.copy(alpha = 0.55f), Offset(centerX + topHalfW - 1.5f, topY), Offset(centerX + bottomHalfW - 1.5f, bottomY), strokeWidth = 1.8f)
+    }
+}
+
+fun DrawScope.drawThemeFlame(
+    customBmp: ImageBitmap?,
+    centerX: Float,
+    baseY: Float,
+    radiusX: Float,
+    height: Float,
+    intensity: Float,
+    wobble: Float,
+    outerColor: Color
+) {
+    if (customBmp != null && customBmp.width > 0 && customBmp.height > 0) {
+        val w = (radiusX * 2.2f).roundToInt().coerceAtLeast(8)
+        val h = (height * 1.15f).roundToInt().coerceAtLeast(10)
+        drawImage(
+            image = customBmp,
+            dstOffset = IntOffset((centerX - w * 0.5f + wobble * 3f).roundToInt(), (baseY - h).roundToInt()),
+            dstSize = IntSize(w, h),
+            alpha = intensity.coerceIn(0f, 1f)
+        )
+    } else {
+        drawHitFlame(centerX, baseY, radiusX, height, intensity, wobble, outerColor)
     }
 }
 
@@ -528,13 +657,11 @@ fun DrawScope.drawHitFlame(
     if (radiusX <= 1f || height <= 2f || intensity <= 0.02f) return
     val a = intensity.coerceIn(0f, 1f)
 
-    // Wide warm glow base
     drawOval(
         color = outerColor.copy(alpha = 0.34f * a),
         topLeft = Offset(centerX - radiusX * 1.15f, baseY - height * 0.32f),
         size = Size(radiusX * 2.3f, height * 0.56f)
     )
-    // Outer jagged flame silhouette
     val outer = Path().apply {
         moveTo(centerX - radiusX * 0.85f, baseY)
         cubicTo(
@@ -557,7 +684,6 @@ fun DrawScope.drawHitFlame(
             endY = baseY
         )
     )
-    // Inner bright golden tongue
     val innerH = height * 0.68f
     val inner = Path().apply {
         moveTo(centerX - radiusX * 0.48f, baseY)

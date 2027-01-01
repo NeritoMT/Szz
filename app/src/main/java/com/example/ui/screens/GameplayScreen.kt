@@ -146,7 +146,7 @@ fun GameplayScreen(
     } else null
 
     val customBgFile = remember(settings.customBackgroundPath, palette.backgroundImagePath) {
-        val candidate = settings.customBackgroundPath?.takeIf { it.isNotBlank() } ?: palette.backgroundImagePath
+        val candidate = palette.backgroundImagePath?.takeIf { it.isNotBlank() } ?: settings.customBackgroundPath?.takeIf { it.isNotBlank() }
         candidate?.let { File(it) }?.takeIf { it.exists() }
     }
     val bgModel: Any = customBgFile ?: R.drawable.img_stage_bg_1798689822554

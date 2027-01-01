@@ -72,7 +72,7 @@ fun MenuScreen(
         painterResource(R.drawable.img_stage_bg_1798689822554)
     } else null
     val customBgFile = if (applyBgToMenu) {
-        val candidate = customBackgroundPath?.takeIf { it.isNotBlank() } ?: palette.backgroundImagePath
+        val candidate = palette.backgroundImagePath?.takeIf { it.isNotBlank() } ?: customBackgroundPath?.takeIf { it.isNotBlank() }
         candidate?.let { File(it) }?.takeIf { it.exists() }
     } else null
     val bgModel: Any = customBgFile ?: R.drawable.img_stage_bg_1798689822554
@@ -184,7 +184,7 @@ fun MenuScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(bottom = 10.dp)
                 ) {
-                    LaneColors.forEachIndexed { idx, col ->
+                    palette.laneColors.forEachIndexed { idx, col ->
                         val w = if (idx == 2) 44.dp else 28.dp
                         Box(
                             modifier = Modifier

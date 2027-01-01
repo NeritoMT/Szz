@@ -281,6 +281,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 gemStyle = target?.preferredGemStyle ?: s.gemStyle
             )
         }
+        val msg = if (target != null) {
+            val feats = target.visualFeatureLabelsEs()
+            if (feats.isNotEmpty()) {
+                "Tema aplicado: ${target.name} (${feats.joinToString(", ")})"
+            } else {
+                "Tema '${target.name}' sin texturas ni colores compatibles"
+            }
+        } else {
+            "Tema integrado restaurado"
+        }
+        _uiState.value = _uiState.value.copy(statusMessage = msg)
     }
 
     fun deleteCustomTheme(themeId: String) {

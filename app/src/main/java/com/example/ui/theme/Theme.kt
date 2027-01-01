@@ -34,6 +34,16 @@ data class VisualThemePalette(
     val laneColors: List<Color> = LaneColors,
     val sustainColors: List<Color> = LaneColors,
     val highwayImagePath: String? = null,
+    val spHighwayImagePath: String? = null,
+    val sidebarLeftImagePath: String? = null,
+    val sidebarRightImagePath: String? = null,
+    val flameImagePath: String? = null,
+    val noteImagePaths: List<String?> = List(5) { null },
+    val hopoNoteImagePaths: List<String?> = List(5) { null },
+    val tapNoteImagePaths: List<String?> = List(5) { null },
+    val openNoteImagePath: String? = null,
+    val fretImagePaths: List<String?> = List(5) { null },
+    val fretPressedImagePaths: List<String?> = List(5) { null },
     val backgroundImagePath: String? = null,
     val customThemeName: String? = null
 )
@@ -215,26 +225,68 @@ fun resolveVisualThemePalette(
     val laneColors = customTheme.laneColorsArgb.map { Color(it) }
     val sustainColors = customTheme.sustainColorsArgb.map { Color(it) }
     val accent = customTheme.accentArgb?.let { Color(it) } ?: base.accent
+    val accentSecondary = customTheme.accentSecondaryArgb?.let { Color(it) }
+        ?: customTheme.flameArgb?.let { Color(it) }
+        ?: base.accentSecondary
     val starPower = customTheme.starPowerArgb?.let { Color(it) } ?: base.starPowerColor
     val rail = customTheme.railArgb?.let { Color(it) } ?: base.railColor
     val flame = customTheme.flameArgb?.let { Color(it) } ?: base.flameColor
     val openCol = customTheme.openNoteColorArgb?.let { Color(it) } ?: base.openNoteColor
-    val deckTop = customTheme.deckTopArgb?.let { Color(it).copy(alpha = 0.88f) } ?: base.deckTop
+    val deckTop = customTheme.deckTopArgb?.let { Color(it).copy(alpha = 0.90f) } ?: base.deckTop
     val deckBot = customTheme.deckBottomArgb?.let { Color(it).copy(alpha = 0.98f) } ?: base.deckBottom
+    val bg = customTheme.backgroundArgb?.let { Color(it) } ?: base.background
+    val surface = customTheme.surfaceArgb?.let { Color(it) }
+        ?: customTheme.backgroundArgb?.let { lerpColor(Color(it), Color.White, 0.08f) }
+        ?: base.surface
+    val surfaceHigh = lerpColor(surface, Color.White, 0.07f)
+    val surfaceBorder = customTheme.accentArgb?.let { lerpColor(surface, Color(it), 0.42f) }
+        ?: customTheme.railArgb?.let { lerpColor(surface, Color(it), 0.45f) }
+        ?: base.surfaceBorder
+    val spDeckTop = customTheme.starPowerArgb?.let { lerpColor(Color(it), Color.Black, 0.65f).copy(alpha = 0.90f) } ?: base.spDeckTop
+    val spDeckBot = customTheme.starPowerArgb?.let { lerpColor(Color(it), Color.Black, 0.85f).copy(alpha = 0.97f) } ?: base.spDeckBottom
     return base.copy(
+        background = bg,
+        surface = surface,
+        surfaceHigh = surfaceHigh,
+        surfaceBorder = surfaceBorder,
+        horizonFade = bg,
         accent = accent,
+        accentSecondary = accentSecondary,
         starPowerColor = starPower,
         railColor = rail,
         flameColor = flame,
         openNoteColor = openCol,
         deckTop = deckTop,
-        deckMid = deckTop.copy(alpha = 0.94f),
+        deckMid = lerpColor(deckTop, deckBot, 0.5f).copy(alpha = 0.95f),
         deckBottom = deckBot,
+        spDeckTop = spDeckTop,
+        spDeckMid = lerpColor(spDeckTop, spDeckBot, 0.5f).copy(alpha = 0.94f),
+        spDeckBottom = spDeckBot,
         laneColors = if (laneColors.size == 5) laneColors else base.laneColors,
         sustainColors = if (sustainColors.size == 5) sustainColors else base.sustainColors,
         highwayImagePath = customTheme.highwayImagePath,
+        spHighwayImagePath = customTheme.spHighwayImagePath,
+        sidebarLeftImagePath = customTheme.sidebarLeftImagePath,
+        sidebarRightImagePath = customTheme.sidebarRightImagePath,
+        flameImagePath = customTheme.flameImagePath,
+        noteImagePaths = customTheme.noteImagePaths,
+        hopoNoteImagePaths = customTheme.hopoNoteImagePaths,
+        tapNoteImagePaths = customTheme.tapNoteImagePaths,
+        openNoteImagePath = customTheme.openNoteImagePath,
+        fretImagePaths = customTheme.fretImagePaths,
+        fretPressedImagePaths = customTheme.fretPressedImagePaths,
         backgroundImagePath = customTheme.backgroundImagePath,
         customThemeName = customTheme.name
+    )
+}
+
+private fun lerpColor(a: Color, b: Color, t: Float): Color {
+    val f = t.coerceIn(0f, 1f)
+    return Color(
+        red = a.red + (b.red - a.red) * f,
+        green = a.green + (b.green - a.green) * f,
+        blue = a.blue + (b.blue - a.blue) * f,
+        alpha = a.alpha + (b.alpha - a.alpha) * f
     )
 }
 
