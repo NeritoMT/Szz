@@ -30,6 +30,9 @@ data class CloneHeroTheme(
     val noteImagePaths: List<String?> = List(5) { null },
     val hopoNoteImagePaths: List<String?> = List(5) { null },
     val tapNoteImagePaths: List<String?> = List(5) { null },
+    val spNoteImagePaths: List<String?> = List(5) { null },
+    val spHopoImagePaths: List<String?> = List(5) { null },
+    val spTapImagePaths: List<String?> = List(5) { null },
     val openNoteImagePath: String? = null,
     val fretImagePaths: List<String?> = List(5) { null },
     val fretPressedImagePaths: List<String?> = List(5) { null },
@@ -54,6 +57,7 @@ data class CloneHeroTheme(
         get() = noteImagePaths.any { !it.isNullOrBlank() } ||
             hopoNoteImagePaths.any { !it.isNullOrBlank() } ||
             tapNoteImagePaths.any { !it.isNullOrBlank() } ||
+            spNoteImagePaths.any { !it.isNullOrBlank() } ||
             !openNoteImagePath.isNullOrBlank()
 
     val hasCustomFrets: Boolean
@@ -105,6 +109,9 @@ object CloneHeroThemeParser {
         noteImagePaths: List<String?> = List(5) { null },
         hopoNoteImagePaths: List<String?> = List(5) { null },
         tapNoteImagePaths: List<String?> = List(5) { null },
+        spNoteImagePaths: List<String?> = List(5) { null },
+        spHopoImagePaths: List<String?> = List(5) { null },
+        spTapImagePaths: List<String?> = List(5) { null },
         openNoteImagePath: String? = null,
         fretImagePaths: List<String?> = List(5) { null },
         fretPressedImagePaths: List<String?> = List(5) { null },
@@ -368,6 +375,9 @@ object CloneHeroThemeParser {
             noteImagePaths = noteImagePaths,
             hopoNoteImagePaths = hopoNoteImagePaths,
             tapNoteImagePaths = tapNoteImagePaths,
+            spNoteImagePaths = spNoteImagePaths,
+            spHopoImagePaths = spHopoImagePaths,
+            spTapImagePaths = spTapImagePaths,
             openNoteImagePath = openNoteImagePath,
             fretImagePaths = fretImagePaths,
             fretPressedImagePaths = fretPressedImagePaths,

@@ -421,11 +421,20 @@ fun HighwayCanvas(
                     val rx = (laneW * 0.34f * receptorScale).coerceAtLeast(5f)
                     val ry = (rx * 0.44f).coerceAtLeast(3.5f)
 
-                    val customGem = when (note.type) {
+                    val spGem = if (isSpNote) {
+                        when (note.type) {
+                            NoteType.HOPO -> bitmaps.spHopoNotes.getOrNull(lane) ?: bitmaps.spNotes.getOrNull(lane)
+                            NoteType.TAP -> bitmaps.spTapNotes.getOrNull(lane) ?: bitmaps.spNotes.getOrNull(lane)
+                            NoteType.STRUM -> bitmaps.spNotes.getOrNull(lane)
+                        }
+                    } else null
+                    val regularGem = when (note.type) {
                         NoteType.HOPO -> bitmaps.hopoNotes.getOrNull(lane) ?: bitmaps.notes.getOrNull(lane)
                         NoteType.TAP -> bitmaps.tapNotes.getOrNull(lane) ?: bitmaps.notes.getOrNull(lane)
                         NoteType.STRUM -> bitmaps.notes.getOrNull(lane)
                     }
+                    val customGem = spGem ?: regularGem
+                    val usingDedicatedSpSprite = spGem != null
                     if (customGem != null) {
                         val drawW = (rx * 2.28f).roundToInt().coerceAtLeast(4)
                         val aspect = customGem.height.toFloat() / customGem.width.coerceAtLeast(1)
@@ -434,9 +443,11 @@ fun HighwayCanvas(
                             image = customGem,
                             dstOffset = IntOffset((x - drawW * 0.5f).roundToInt(), (y - drawH * 0.52f).roundToInt()),
                             dstSize = IntSize(drawW, drawH),
-                            colorFilter = if (isSpNote) ColorFilter.tint(palette.starPowerColor.copy(alpha = 0.72f), BlendMode.Modulate) else null
+                            colorFilter = if (isSpNote && !usingDedicatedSpSprite) {
+                                ColorFilter.tint(palette.starPowerColor.copy(alpha = 0.72f), BlendMode.Modulate)
+                            } else null
                         )
-                        if (isSpNote && note.starPowerPhraseIndex >= 0) {
+                        if (isSpNote && !usingDedicatedSpSprite && note.starPowerPhraseIndex >= 0) {
                             drawOval(
                                 color = palette.starPowerColor.copy(alpha = 0.85f),
                                 topLeft = Offset(x - rx * 1.15f, y - ry * 1.2f),
@@ -510,8 +521,8 @@ fun HighwayCanvas(
 }
 
 /**
- * Draws a highway bitmap clipped to the trapezoid deck using horizontal perspective slices
- * so the texture scrolls smoothly in 3D depth toward the player, just like Clone Hero / GHLarp.
+ * Draws a highway bitmap clipped cleanly to the trapezoid deck using smooth, seamless
+ * vertical aspect-ratio tiling (avoiding horizontal slice accordion/seam artifacts).
  */
 fun DrawScope.drawPerspectiveHighway(
     bmp: ImageBitmap,
@@ -523,46 +534,43 @@ fun DrawScope.drawPerspectiveHighway(
     scrollPhase: Float,
     spTint: Color? = null
 ) {
-    val totalH = (bottomY - topY).coerceAtLeast(1f)
-    val strips = 24
-    val srcW = bmp.width
-    val srcH = bmp.height
+    val bottomHalfW = halfWidthAtY(bottomY)
+    val deckW = (bottomHalfW * 2f).coerceAtLeast(1f)
+    val aspect = (bmp.height.toFloat() / bmp.width.coerceAtLeast(1).toFloat()).coerceIn(0.4f, 4f)
+    val tileH = (deckW * aspect).coerceAtLeast(120f)
+    val phase = ((scrollPhase % 1f) + 1f) % 1f
+    val offsetPx = phase * tileH
+    val left = (centerX - bottomHalfW).roundToInt()
+    val width = deckW.roundToInt().coerceAtLeast(1)
+    val drawTileH = tileH.roundToInt().coerceAtLeast(1) + 1
+
     clipPath(deckPath) {
-        for (s in 0 until strips) {
-            val t0 = s.toFloat() / strips
-            val t1 = (s + 1).toFloat() / strips
-            val y0 = topY + totalH * t0
-            val y1 = topY + totalH * t1
-            val hw = halfWidthAtY(y1)
-            val left = (centerX - hw - 1f).roundToInt()
-            val width = (hw * 2f + 2f).roundToInt().coerceAtLeast(1)
-            val height = (y1 - y0).roundToInt() + 1
-
-            // Perspective UV mapping: denser texture tiles near the horizon, wider near the bottom
-            val v0 = (t0.pow(1.45f) - scrollPhase + 2f) % 1f
-            val v1 = (t1.pow(1.45f) - scrollPhase + 2f) % 1f
-            val srcY0 = (v0 * srcH).toInt().coerceIn(0, srcH - 1)
-            val srcY1 = (v1 * srcH).toInt().coerceIn(0, srcH)
-            val sliceSrcH = if (srcY1 > srcY0) (srcY1 - srcY0) else (srcH - srcY0).coerceAtLeast(1)
-
+        var yTile = bottomY - tileH + offsetPx
+        while (yTile > topY - tileH) {
+            yTile -= tileH
+        }
+        // Shift one tile down so we start right above topY and tile seamlessly past bottomY
+        var curY = yTile
+        var safety = 0
+        while (curY < bottomY && safety < 16) {
             drawImage(
                 image = bmp,
-                srcOffset = IntOffset(0, srcY0),
-                srcSize = IntSize(srcW, sliceSrcH.coerceAtLeast(1)),
-                dstOffset = IntOffset(left, y0.roundToInt()),
-                dstSize = IntSize(width, height),
-                alpha = 0.96f,
+                dstOffset = IntOffset(left, curY.roundToInt()),
+                dstSize = IntSize(width, drawTileH),
+                alpha = 0.94f,
                 colorFilter = spTint?.let { ColorFilter.tint(it.copy(alpha = 0.55f), BlendMode.Modulate) }
             )
+            curY += tileH
+            safety++
         }
-        // Very light horizon darkening so notes stay readable while keeping the real texture vibrant
+        // Subtle horizon fade & contrast vignette so gems stay razor-sharp
         drawPath(
             path = deckPath,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.Black.copy(alpha = 0.34f),
-                    Color.Black.copy(alpha = 0.08f),
-                    Color.Black.copy(alpha = 0.04f)
+                    Color.Black.copy(alpha = 0.45f),
+                    Color.Black.copy(alpha = 0.14f),
+                    Color.Black.copy(alpha = 0.06f)
                 ),
                 startY = topY,
                 endY = bottomY
@@ -628,14 +636,19 @@ fun DrawScope.drawThemeFlame(
     wobble: Float,
     outerColor: Color
 ) {
-    if (customBmp != null && customBmp.width > 0 && customBmp.height > 0) {
+    // Only render custom flame bitmap directly if its aspect ratio looks like a single flame
+    // (never slap a multi-frame sprite sheet grid across the receptor)
+    val aspectOk = customBmp != null && customBmp.width > 0 && customBmp.height > 0 &&
+        (customBmp.height.toFloat() / customBmp.width.toFloat()) in 0.45f..1.85f
+    if (customBmp != null && aspectOk) {
         val w = (radiusX * 2.2f).roundToInt().coerceAtLeast(8)
         val h = (height * 1.15f).roundToInt().coerceAtLeast(10)
         drawImage(
             image = customBmp,
             dstOffset = IntOffset((centerX - w * 0.5f + wobble * 3f).roundToInt(), (baseY - h).roundToInt()),
             dstSize = IntSize(w, h),
-            alpha = intensity.coerceIn(0f, 1f)
+            alpha = intensity.coerceIn(0f, 1f),
+            blendMode = BlendMode.Screen
         )
     } else {
         drawHitFlame(centerX, baseY, radiusX, height, intensity, wobble, outerColor)

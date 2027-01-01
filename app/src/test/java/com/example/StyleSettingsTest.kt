@@ -46,4 +46,15 @@ class StyleSettingsTest {
             assertTrue(style.labelEs.isNotBlank())
         }
     }
+
+    @Test
+    fun ensureVibrantAccentRejectsGrayAndDarkColors() {
+        val fallback = androidx.compose.ui.graphics.Color(0xFF00E5FF)
+        val gray = androidx.compose.ui.graphics.Color(0xFF6E7175)
+        val dark = androidx.compose.ui.graphics.Color(0xFF1A2230)
+        val vividBlue = androidx.compose.ui.graphics.Color(0xFF2288FF)
+        assertEquals(fallback, com.example.ui.theme.ensureVibrantAccent(gray, fallback))
+        assertEquals(fallback, com.example.ui.theme.ensureVibrantAccent(dark, fallback))
+        assertEquals(vividBlue, com.example.ui.theme.ensureVibrantAccent(vividBlue, fallback))
+    }
 }

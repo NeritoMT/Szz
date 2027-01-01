@@ -41,6 +41,9 @@ data class VisualThemePalette(
     val noteImagePaths: List<String?> = List(5) { null },
     val hopoNoteImagePaths: List<String?> = List(5) { null },
     val tapNoteImagePaths: List<String?> = List(5) { null },
+    val spNoteImagePaths: List<String?> = List(5) { null },
+    val spHopoImagePaths: List<String?> = List(5) { null },
+    val spTapImagePaths: List<String?> = List(5) { null },
     val openNoteImagePath: String? = null,
     val fretImagePaths: List<String?> = List(5) { null },
     val fretPressedImagePaths: List<String?> = List(5) { null },
@@ -224,13 +227,14 @@ fun resolveVisualThemePalette(
     if (customTheme == null) return base
     val laneColors = customTheme.laneColorsArgb.map { Color(it) }
     val sustainColors = customTheme.sustainColorsArgb.map { Color(it) }
-    val accent = customTheme.accentArgb?.let { Color(it) } ?: base.accent
-    val accentSecondary = customTheme.accentSecondaryArgb?.let { Color(it) }
-        ?: customTheme.flameArgb?.let { Color(it) }
+    val rawAccent = customTheme.accentArgb?.let { Color(it) } ?: base.accent
+    val accent = ensureVibrantAccent(rawAccent, base.accent)
+    val accentSecondary = customTheme.accentSecondaryArgb?.let { ensureVibrantAccent(Color(it), base.accentSecondary) }
+        ?: customTheme.flameArgb?.let { ensureVibrantAccent(Color(it), base.accentSecondary) }
         ?: base.accentSecondary
-    val starPower = customTheme.starPowerArgb?.let { Color(it) } ?: base.starPowerColor
+    val starPower = customTheme.starPowerArgb?.let { ensureVibrantAccent(Color(it), base.starPowerColor) } ?: base.starPowerColor
     val rail = customTheme.railArgb?.let { Color(it) } ?: base.railColor
-    val flame = customTheme.flameArgb?.let { Color(it) } ?: base.flameColor
+    val flame = customTheme.flameArgb?.let { ensureVibrantAccent(Color(it), base.flameColor) } ?: base.flameColor
     val openCol = customTheme.openNoteColorArgb?.let { Color(it) } ?: base.openNoteColor
     val deckTop = customTheme.deckTopArgb?.let { Color(it).copy(alpha = 0.90f) } ?: base.deckTop
     val deckBot = customTheme.deckBottomArgb?.let { Color(it).copy(alpha = 0.98f) } ?: base.deckBottom
@@ -239,9 +243,7 @@ fun resolveVisualThemePalette(
         ?: customTheme.backgroundArgb?.let { lerpColor(Color(it), Color.White, 0.08f) }
         ?: base.surface
     val surfaceHigh = lerpColor(surface, Color.White, 0.07f)
-    val surfaceBorder = customTheme.accentArgb?.let { lerpColor(surface, Color(it), 0.42f) }
-        ?: customTheme.railArgb?.let { lerpColor(surface, Color(it), 0.45f) }
-        ?: base.surfaceBorder
+    val surfaceBorder = lerpColor(surface, accent, 0.36f)
     val spDeckTop = customTheme.starPowerArgb?.let { lerpColor(Color(it), Color.Black, 0.65f).copy(alpha = 0.90f) } ?: base.spDeckTop
     val spDeckBot = customTheme.starPowerArgb?.let { lerpColor(Color(it), Color.Black, 0.85f).copy(alpha = 0.97f) } ?: base.spDeckBottom
     return base.copy(
@@ -272,6 +274,9 @@ fun resolveVisualThemePalette(
         noteImagePaths = customTheme.noteImagePaths,
         hopoNoteImagePaths = customTheme.hopoNoteImagePaths,
         tapNoteImagePaths = customTheme.tapNoteImagePaths,
+        spNoteImagePaths = customTheme.spNoteImagePaths,
+        spHopoImagePaths = customTheme.spHopoImagePaths,
+        spTapImagePaths = customTheme.spTapImagePaths,
         openNoteImagePath = customTheme.openNoteImagePath,
         fretImagePaths = customTheme.fretImagePaths,
         fretPressedImagePaths = customTheme.fretPressedImagePaths,
@@ -288,6 +293,18 @@ private fun lerpColor(a: Color, b: Color, t: Float): Color {
         blue = a.blue + (b.blue - a.blue) * f,
         alpha = a.alpha + (b.alpha - a.alpha) * f
     )
+}
+
+/**
+ * Pure Kotlin saturation/brightness guard so dark or gray theme textures
+ * never collapse the UI primary accent into an unreadable low-contrast tone.
+ */
+fun ensureVibrantAccent(candidate: Color, fallback: Color): Color {
+    val maxC = maxOf(candidate.red, candidate.green, candidate.blue)
+    val minC = minOf(candidate.red, candidate.green, candidate.blue)
+    val sat = if (maxC <= 0.001f) 0f else (maxC - minC) / maxC
+    val value = maxC
+    return if (sat < 0.25f || value < 0.45f) fallback else candidate
 }
 
 @Composable

@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,6 +74,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -371,25 +374,38 @@ private fun StyleSettingsTab(
                         Button(
                             onClick = onImportThemeFile,
                             shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = palette.accent,
                                 contentColor = palette.background
                             ),
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("style_import_theme_file_btn")
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("style_import_theme_file_btn")
                         ) {
                             Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text(stringResource(R.string.btn_import_theme_file), style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                text = stringResource(R.string.btn_import_theme_file),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         OutlinedButton(
                             onClick = onImportThemeFolder,
                             shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.7f)),
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("style_import_theme_folder_btn")
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("style_import_theme_folder_btn")
                         ) {
                             Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text(stringResource(R.string.btn_import_theme_folder), style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                            Text(
+                                text = stringResource(R.string.btn_import_theme_folder),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 
@@ -675,16 +691,29 @@ private fun StyleSettingsTab(
                 val backY = h * 0.36f
                 val backRx = w * 0.052f
                 val backRy = backRx * 0.48f
-                drawStyledGem(
-                    style = settings.gemStyle,
-                    center = Offset(previewLaneX(1, backY), backY),
-                    rx = backRx,
-                    ry = backRy,
-                    color = palette.starPowerColor,
-                    type = NoteType.STRUM,
-                    isStarPhrase = true,
-                    accentColor = palette.accent
-                )
+                val backSpBmp = themeBitmaps.spNotes.getOrNull(1)
+                    ?: themeBitmaps.spNotes.firstOrNull { it != null }
+                if (backSpBmp != null) {
+                    val dw = (backRx * 2.28f).roundToInt().coerceAtLeast(4)
+                    val aspect = backSpBmp.height.toFloat() / backSpBmp.width.coerceAtLeast(1)
+                    val dh = (dw * aspect).roundToInt().coerceIn((backRy * 1.9f).roundToInt().coerceAtLeast(4), (dw * 1.25f).roundToInt())
+                    drawImage(
+                        backSpBmp,
+                        dstOffset = IntOffset((previewLaneX(1, backY) - dw * 0.5f).roundToInt(), (backY - dh * 0.52f).roundToInt()),
+                        dstSize = IntSize(dw, dh)
+                    )
+                } else {
+                    drawStyledGem(
+                        style = settings.gemStyle,
+                        center = Offset(previewLaneX(1, backY), backY),
+                        rx = backRx,
+                        ry = backRy,
+                        color = palette.starPowerColor,
+                        type = NoteType.STRUM,
+                        isStarPhrase = true,
+                        accentColor = palette.accent
+                    )
+                }
                 val backTapBmp = themeBitmaps.tapNotes.getOrNull(3) ?: themeBitmaps.notes.getOrNull(3)
                 if (backTapBmp != null) {
                     val dw = (backRx * 2.25f).roundToInt().coerceAtLeast(4)

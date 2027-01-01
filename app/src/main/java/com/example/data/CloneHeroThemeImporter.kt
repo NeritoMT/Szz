@@ -42,7 +42,9 @@ object CloneHeroThemeImporter {
         "highway", "highways", "fretboard", "fretboards", "neck", "necks", "track", "tracks",
         "background", "backgrounds", "bg", "bgs", "stage", "stages", "backdrop", "wallpapers",
         "hud", "ui", "colors", "color", "gamecolors", "textures", "texture", "images", "image", "img",
-        "assets", "asset", "sprites", "sprite", "5fret", "guitar", "sp", "starpower", "star_power", "overdrive", "sustain", "sustains"
+        "assets", "asset", "sprites", "sprite", "5fret", "guitar", "sp", "starpower", "star_power", "overdrive", "sustain", "sustains",
+        "green", "red", "yellow", "blue", "orange", "purple", "white",
+        "normal", "pressed", "unpressed", "active", "inactive", "default", "lit", "star"
     )
 
     private val CONTAINER_FOLDERS = setOf(
@@ -376,18 +378,22 @@ object CloneHeroThemeImporter {
         assets: List<VirtualAsset>
     ): CloneHeroTheme? {
         val configAsset = pickBestConfigAsset(assets)
-        val hwAsset = assets.firstOrNull { isHighwayFileName(it.fileName.lowercase(), it.relPath.lowercase()) && !isSpHighwayFileName(it.fileName.lowercase()) }
+        val hwAsset = pickBestHighwayAsset(assets)
         val spHwAsset = assets.firstOrNull { isSpHighwayFileName(it.fileName.lowercase()) }
         val bgAsset = assets.firstOrNull { isBackgroundFileName(it.fileName.lowercase(), it.relPath.lowercase()) }
         val sidebarLeftAsset = assets.firstOrNull { isSidebarLeftFileName(it.fileName.lowercase(), it.relPath.lowercase()) }
         val sidebarRightAsset = assets.firstOrNull { isSidebarRightFileName(it.fileName.lowercase(), it.relPath.lowercase()) }
             ?: sidebarLeftAsset
-        val flameAsset = assets.firstOrNull { isFlameFileName(it.fileName.lowercase(), it.relPath.lowercase()) }
-        val openNoteAsset = assets.firstOrNull { isOpenNoteFileName(it.fileName.lowercase()) }
+        val flameAsset = pickBestFlameAsset(assets)
+        val openNoteAsset = assets.firstOrNull { isOpenNoteFileName(it.fileName.lowercase(), it.relPath.lowercase()) }
 
         val noteAssets = Array<VirtualAsset?>(5) { null }
         val hopoAssets = Array<VirtualAsset?>(5) { null }
         val tapAssets = Array<VirtualAsset?>(5) { null }
+        val spNoteAssets = Array<VirtualAsset?>(5) { null }
+        val spHopoAssets = Array<VirtualAsset?>(5) { null }
+        val spTapAssets = Array<VirtualAsset?>(5) { null }
+        val sustainAssets = Array<VirtualAsset?>(5) { null }
         val fretAssets = Array<VirtualAsset?>(5) { null }
         val fretPressedAssets = Array<VirtualAsset?>(5) { null }
 
@@ -395,13 +401,45 @@ object CloneHeroThemeImporter {
             val lower = asset.fileName.lowercase()
             if (!isAnyImageName(lower)) continue
             val rel = asset.relPath.lowercase()
-            val lane = detectLaneFromFileName(lower) ?: continue
+            if (isHardExcludedDir(rel)) continue
+            val lane = detectLane(lower, rel) ?: continue
+            val stem = lower.substringBeforeLast('.')
+            val inNotesDir = isNotesDir(rel)
+            val inFretsDir = isFretsDir(rel)
+
+            // 1. Explicitly match Star Power note sprites BEFORE general FX/SP skipping
+            if (inNotesDir || stem.startsWith("star_") || stem.startsWith("sp_") || "starpower" in stem || "star_power" in stem) {
+                when {
+                    ("tap" in stem) && ("star" in stem || "sp_" in stem || "starpower" in stem) -> {
+                        if (spTapAssets[lane] == null) spTapAssets[lane] = asset
+                        continue
+                    }
+                    ("hopo" in stem) && ("star" in stem || "sp_" in stem || "starpower" in stem) -> {
+                        if (spHopoAssets[lane] == null) spHopoAssets[lane] = asset
+                        continue
+                    }
+                    ("normal" in stem || "note" in stem || "gem" in stem || stem == "star" || stem == "starpower") &&
+                        ("star" in stem || "sp_" in stem || "starpower" in stem) &&
+                        !isNonGemFxWord(lower) -> {
+                        if (spNoteAssets[lane] == null) spNoteAssets[lane] = asset
+                        continue
+                    }
+                }
+            }
+
+            // 2. Match sustain.png color swatches inside Notes/<color>/
+            if ((stem == "sustain" || stem.startsWith("sustain_")) && (inNotesDir || !inFretsDir)) {
+                if (sustainAssets[lane] == null) sustainAssets[lane] = asset
+                continue
+            }
+
+            if (isFxOrNonGemAsset(lower, rel)) continue
 
             when {
-                isHopoFileName(lower, rel) -> if (hopoAssets[lane] == null) hopoAssets[lane] = asset
-                isTapFileName(lower, rel) -> if (tapAssets[lane] == null) tapAssets[lane] = asset
                 isFretPressedFileName(lower, rel) -> if (fretPressedAssets[lane] == null) fretPressedAssets[lane] = asset
                 isFretFileName(lower, rel) -> if (fretAssets[lane] == null) fretAssets[lane] = asset
+                isHopoFileName(lower, rel) -> if (hopoAssets[lane] == null) hopoAssets[lane] = asset
+                isTapFileName(lower, rel) -> if (tapAssets[lane] == null) tapAssets[lane] = asset
                 isNoteFileName(lower, rel) -> if (noteAssets[lane] == null) noteAssets[lane] = asset
             }
         }
@@ -409,6 +447,8 @@ object CloneHeroThemeImporter {
         val hasAnything = configAsset != null || hwAsset != null || spHwAsset != null || bgAsset != null ||
             sidebarLeftAsset != null || flameAsset != null || openNoteAsset != null ||
             noteAssets.any { it != null } || hopoAssets.any { it != null } || tapAssets.any { it != null } ||
+            spNoteAssets.any { it != null } || spHopoAssets.any { it != null } || spTapAssets.any { it != null } ||
+            sustainAssets.any { it != null } ||
             fretAssets.any { it != null } || fretPressedAssets.any { it != null }
         if (!hasAnything) return null
 
@@ -442,23 +482,36 @@ object CloneHeroThemeImporter {
         }
 
         val notePaths = noteAssets.mapIndexed { idx, a ->
-            a?.readBytes()?.let { saveDownscaledImage(it, File(dir, "note_$idx.png"), MAX_SPRITE_DIM_PX, keepAlpha = true, pngTarget = File(dir, "note_$idx.png"), forcePng = true) }
+            a?.readBytes()?.let { saveSingleSpriteIfValid(it, File(dir, "note_$idx.png")) }
         }
         val hopoPaths = hopoAssets.mapIndexed { idx, a ->
-            a?.readBytes()?.let { saveDownscaledImage(it, File(dir, "hopo_$idx.png"), MAX_SPRITE_DIM_PX, keepAlpha = true, pngTarget = File(dir, "hopo_$idx.png"), forcePng = true) }
+            a?.readBytes()?.let { saveSingleSpriteIfValid(it, File(dir, "hopo_$idx.png")) }
         }
         val tapPaths = tapAssets.mapIndexed { idx, a ->
-            a?.readBytes()?.let { saveDownscaledImage(it, File(dir, "tap_$idx.png"), MAX_SPRITE_DIM_PX, keepAlpha = true, pngTarget = File(dir, "tap_$idx.png"), forcePng = true) }
+            a?.readBytes()?.let { saveSingleSpriteIfValid(it, File(dir, "tap_$idx.png")) }
+        }
+        val spNotePaths = spNoteAssets.mapIndexed { idx, a ->
+            a?.readBytes()?.let { saveCroppedSpriteFrame(it, File(dir, "sp_note_$idx.png")) }
+        }
+        val spHopoPaths = spHopoAssets.mapIndexed { idx, a ->
+            a?.readBytes()?.let { saveCroppedSpriteFrame(it, File(dir, "sp_hopo_$idx.png")) }
+        }
+        val spTapPaths = spTapAssets.mapIndexed { idx, a ->
+            a?.readBytes()?.let { saveCroppedSpriteFrame(it, File(dir, "sp_tap_$idx.png")) }
+        }
+        val sustainSwatchColors = sustainAssets.map { a ->
+            a?.readBytes()?.let { sampleVibrantColorFromBytes(it) }
         }
         val fretPaths = fretAssets.mapIndexed { idx, a ->
-            a?.readBytes()?.let { saveDownscaledImage(it, File(dir, "fret_$idx.png"), MAX_SPRITE_DIM_PX, keepAlpha = true, pngTarget = File(dir, "fret_$idx.png"), forcePng = true) }
+            a?.readBytes()?.let { saveSingleSpriteIfValid(it, File(dir, "fret_$idx.png")) }
         }
         val fretPressedPaths = fretPressedAssets.mapIndexed { idx, a ->
-            a?.readBytes()?.let { saveDownscaledImage(it, File(dir, "fret_press_$idx.png"), MAX_SPRITE_DIM_PX, keepAlpha = true, pngTarget = File(dir, "fret_press_$idx.png"), forcePng = true) }
+            a?.readBytes()?.let { saveSingleSpriteIfValid(it, File(dir, "fret_press_$idx.png")) }
         }
 
         val hasTexture = hwPath != null || spHwPath != null || bgPath != null || sideLeftPath != null ||
-            flamePath != null || openNotePath != null || notePaths.any { it != null } || fretPaths.any { it != null }
+            flamePath != null || openNotePath != null || notePaths.any { it != null } ||
+            spNotePaths.any { it != null } || fretPaths.any { it != null }
         val srcType = when {
             hasTexture -> "GHLARP"
             configAsset != null -> configSourceType(configAsset.fileName.lowercase())
@@ -478,13 +531,16 @@ object CloneHeroThemeImporter {
             noteImagePaths = notePaths,
             hopoNoteImagePaths = hopoPaths,
             tapNoteImagePaths = tapPaths,
+            spNoteImagePaths = spNotePaths,
+            spHopoImagePaths = spHopoPaths,
+            spTapImagePaths = spTapPaths,
             openNoteImagePath = openNotePath,
             fretImagePaths = fretPaths,
             fretPressedImagePaths = fretPressedPaths,
             backgroundImagePath = bgPath,
             folderPath = dir.absolutePath
         )
-        theme = enrichColorsFromTextures(theme)
+        theme = enrichColorsFromTextures(theme, sustainSwatchColors)
         writeMetaJson(File(dir, META_FILE), theme)
         return theme
     }
@@ -492,32 +548,42 @@ object CloneHeroThemeImporter {
     /**
      * Samples dominant/vibrant colors from imported PNG/JPG textures so even image-only
      * themes without explicit .ini colors unmistakably shift the highway, rails, flames,
-     * and UI accent palette.
+     * lane/sustain colors, and UI accent palette.
      */
-    private fun enrichColorsFromTextures(theme: CloneHeroTheme): CloneHeroTheme {
+    private fun enrichColorsFromTextures(
+        theme: CloneHeroTheme,
+        sustainSwatchColors: List<Long?> = List(5) { null }
+    ): CloneHeroTheme {
         val deckTop = theme.deckTopArgb ?: theme.highwayImagePath?.let { sampleAverageColor(it, darkBias = true) }
         val deckBot = theme.deckBottomArgb ?: deckTop?.let { CloneHeroThemeParser.darkenArgb(it, 0.45f) }
         val railCol = theme.railArgb ?: theme.sidebarLeftImagePath?.let { sampleVibrantColor(it) }
         val flameCol = theme.flameArgb ?: theme.flameImagePath?.let { sampleVibrantColor(it) }
-        val spCol = theme.starPowerArgb ?: theme.spHighwayImagePath?.let { sampleVibrantColor(it) }
+        val spCol = theme.starPowerArgb
+            ?: theme.spHighwayImagePath?.let { sampleVibrantColor(it) }
+            ?: theme.spNoteImagePaths.firstNotNullOfOrNull { it }?.let { sampleVibrantColor(it) }
         val bgCol = theme.backgroundArgb ?: theme.backgroundImagePath?.let { sampleAverageColor(it, darkBias = true) }
         val surfaceCol = theme.surfaceArgb ?: bgCol?.let { lightenSlightly(it, 1.35f) }
+
+        val updatedLanes = theme.laneColorsArgb.toMutableList()
+        val updatedSustains = theme.sustainColorsArgb.toMutableList()
+        if (!theme.hasExplicitColors) {
+            for (i in 0..4) {
+                val swatch = sustainSwatchColors.getOrNull(i)
+                val spriteCol = (theme.noteImagePaths.getOrNull(i) ?: theme.fretImagePaths.getOrNull(i))
+                    ?.let { sampleVibrantColor(it) }
+                val laneCol = swatch ?: spriteCol
+                if (laneCol != null) {
+                    updatedLanes[i] = laneCol
+                    updatedSustains[i] = swatch ?: laneCol
+                }
+            }
+        }
         val accentCol = theme.accentArgb
             ?: flameCol
             ?: theme.backgroundImagePath?.let { sampleVibrantColor(it) }
             ?: theme.highwayImagePath?.let { sampleVibrantColor(it) }
             ?: railCol
-
-        val updatedLanes = theme.laneColorsArgb.toMutableList()
-        if (!theme.hasExplicitColors) {
-            for (i in 0..4) {
-                val p = theme.noteImagePaths.getOrNull(i) ?: theme.fretImagePaths.getOrNull(i)
-                if (p != null) {
-                    sampleVibrantColor(p)?.let { updatedLanes[i] = it }
-                }
-            }
-        }
-        val updatedSustains = if (theme.hasExplicitColors) theme.sustainColorsArgb else updatedLanes.toList()
+            ?: updatedLanes.getOrNull(3)?.takeIf { sustainSwatchColors.any { c -> c != null } || theme.noteImagePaths.any { p -> p != null } }
 
         return theme.copy(
             laneColorsArgb = updatedLanes,
@@ -566,6 +632,23 @@ object CloneHeroThemeImporter {
     private fun sampleVibrantColor(path: String): Long? = runCatching {
         val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
         val bmp = BitmapFactory.decodeFile(path, opts) ?: return null
+        val color = sampleVibrantColorFromBitmap(bmp)
+        bmp.recycle()
+        color
+    }.getOrNull()
+
+    private fun sampleVibrantColorFromBytes(rawBytes: ByteArray): Long? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+        val sample = if (maxOf(bounds.outWidth, bounds.outHeight) > 128) 4 else 1
+        val bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return null
+        val color = sampleVibrantColorFromBitmap(bmp)
+        bmp.recycle()
+        color
+    }.getOrNull()
+
+    private fun sampleVibrantColorFromBitmap(bmp: Bitmap): Long? {
         val hsv = FloatArray(3)
         var bestScore = -1f
         var bestColor: Int? = null
@@ -581,8 +664,9 @@ object CloneHeroThemeImporter {
                     AndroidColor.colorToHSV(px, hsv)
                     val sat = hsv[1]
                     val valB = hsv[2]
-                    if (valB > 0.25f) {
-                        val score = sat * 1.4f + valB * 0.6f
+                    // Require genuinely colorful & readable pixels — never gray/muddy dark tones!
+                    if (sat >= 0.30f && valB >= 0.50f) {
+                        val score = sat * 1.5f + valB * 0.7f
                         if (score > bestScore) {
                             bestScore = score
                             bestColor = px
@@ -593,9 +677,8 @@ object CloneHeroThemeImporter {
             }
             y += stepY
         }
-        bmp.recycle()
-        bestColor?.let { (0xFF000000L or (it.toLong() and 0x00FFFFFFL)) }
-    }.getOrNull()
+        return bestColor?.let { (0xFF000000L or (it.toLong() and 0x00FFFFFFL)) }
+    }
 
     private fun lightenSlightly(argb: Long, factor: Float): Long {
         val r = (((argb ushr 16) and 0xFFL) * factor + 10L).toLong().coerceIn(10L, 65L)
@@ -687,6 +770,81 @@ object CloneHeroThemeImporter {
             ("rail" in lowerName && "right" in lowerName)
     }
 
+    private fun pickBestHighwayAsset(assets: List<VirtualAsset>): VirtualAsset? {
+        val candidates = assets.filter {
+            val l = it.fileName.lowercase()
+            val rel = it.relPath.lowercase()
+            isHighwayFileName(l, rel) && !isSpHighwayFileName(l) && !isHighwayExcludedAsset(l)
+        }
+        if (candidates.isEmpty()) return null
+        return candidates.minByOrNull { a ->
+            val l = a.fileName.lowercase()
+            when {
+                l == "highway.png" || l == "highway.jpg" || l == "highway.jpeg" -> 0
+                l == "fretboard.png" || l == "fretboard.jpg" -> 1
+                l == "neck.png" || l == "neck.jpg" -> 2
+                l.startsWith("highway") -> 3
+                l.startsWith("fretboard") -> 4
+                l.startsWith("neck") -> 5
+                else -> 6
+            }
+        }
+    }
+
+    private fun pickBestFlameAsset(assets: List<VirtualAsset>): VirtualAsset? {
+        val candidates = assets.filter { isFlameFileName(it.fileName.lowercase(), it.relPath.lowercase()) }
+        if (candidates.isEmpty()) return null
+        return candidates.minByOrNull { a ->
+            val l = a.fileName.lowercase()
+            when {
+                l == "flame.png" || l == "hitflame.png" || l == "hit_flame.png" -> 0
+                "flame" in l -> 1
+                "fire" in l -> 2
+                else -> 3
+            }
+        }
+    }
+
+    private fun isHighwayExcludedAsset(lowerName: String): Boolean {
+        val bad = listOf(
+            "rail", "sidebar", "border", "strike", "mask", "alpha",
+            "shadow", "glow", "line", "beat", "edge", "trim", "overlay", "fade",
+            "flame", "fire", "spark", "hit", "open", "note", "gem", "fret_"
+        )
+        return bad.any { it in lowerName }
+    }
+
+    private fun isHardExcludedDir(relPath: String): Boolean {
+        val badDirs = listOf("/fx/", "/flame", "/effect", "/spark", "/fire", "/particle", "/glow", "/hud/", "/ui/", "/sidebar", "/rail", "/highway/")
+        return badDirs.any { it in relPath || relPath.startsWith(it.trimStart('/')) }
+    }
+
+    private fun isNonGemFxWord(lowerName: String): Boolean {
+        val badWords = listOf(
+            "flame", "fire", "spark", "glow", "flash", "burst", "boom", "anim", "sheet",
+            "lightning", "smoke", "dust", "hit_", "_hit", "hitflame", "fx_", "_fx",
+            "sustain", "whammy", "rail", "sidebar", "border", "frame", "highway", "fretboard",
+            "background", "hud", "meter", "combo", "multi", "rock", "kick", "cymbal", "drum", "pad"
+        )
+        return badWords.any { it in lowerName }
+    }
+
+    private fun isNotesDir(relPath: String): Boolean =
+        relPath.contains("/notes/") || relPath.startsWith("notes/") ||
+            relPath.contains("/gems/") || relPath.startsWith("gems/")
+
+    private fun isFretsDir(relPath: String): Boolean =
+        relPath.contains("/frets/") || relPath.startsWith("frets/") ||
+            relPath.contains("/strikers/") || relPath.startsWith("strikers/") ||
+            relPath.contains("/receptors/") || relPath.startsWith("receptors/")
+
+    private fun isFxOrNonGemAsset(lowerName: String, relPath: String): Boolean {
+        if (isHardExcludedDir(relPath)) return true
+        if (isNonGemFxWord(lowerName)) return true
+        val spWords = listOf("sp_", "starpower", "star_power", "overdrive", "star_")
+        return spWords.any { it in lowerName }
+    }
+
     private fun isFlameFileName(lowerName: String, relPath: String): Boolean {
         if (!isAnyImageName(lowerName)) return false
         return "flame" in lowerName ||
@@ -694,33 +852,53 @@ object CloneHeroThemeImporter {
             "hit_flame" in lowerName ||
             "fire" in lowerName ||
             relPath.contains("/flame") ||
-            relPath.startsWith("flame")
+            relPath.startsWith("flame") ||
+            (relPath.contains("/fx/") && ("spark" in lowerName || "hit" in lowerName || "burst" in lowerName || "glow" in lowerName))
     }
 
-    private fun isOpenNoteFileName(lowerName: String): Boolean {
-        if (!isAnyImageName(lowerName)) return false
+    private fun isOpenNoteFileName(lowerName: String, relPath: String): Boolean {
+        if (!isAnyImageName(lowerName) || isFxOrNonGemAsset(lowerName, relPath)) return false
+        val inOpenFolder = relPath.contains("/open/") || relPath.startsWith("open/")
+        val stem = lowerName.substringBeforeLast('.')
         return lowerName.startsWith("open_note") ||
             lowerName.startsWith("open_hopo") ||
             lowerName.startsWith("note_open") ||
-            lowerName == "open.png"
+            stem == "open" ||
+            (inOpenFolder && (stem == "normal" || stem == "hopo" || stem == "tap" || stem == "note"))
     }
 
-    private fun detectLaneFromFileName(lowerName: String): Int? = when {
-        "green" in lowerName -> 0
-        "red" in lowerName -> 1
-        "yellow" in lowerName -> 2
-        "blue" in lowerName -> 3
-        "orange" in lowerName -> 4
-        else -> null
+    private fun detectLane(lowerName: String, relPath: String): Int? {
+        when {
+            "green" in lowerName -> return 0
+            "red" in lowerName -> return 1
+            "yellow" in lowerName -> return 2
+            "blue" in lowerName -> return 3
+            "orange" in lowerName -> return 4
+        }
+        val folders = relPath.split('/').dropLast(1)
+        for (i in folders.lastIndex downTo 0) {
+            when (folders[i]) {
+                "green" -> return 0
+                "red" -> return 1
+                "yellow" -> return 2
+                "blue" -> return 3
+                "orange" -> return 4
+            }
+        }
+        return null
     }
 
     private fun isHopoFileName(lowerName: String, relPath: String): Boolean =
-        "hopo" in lowerName || relPath.contains("/hopo")
+        !isFxOrNonGemAsset(lowerName, relPath) && !isFretsDir(relPath) && ("hopo" in lowerName || relPath.contains("/hopo"))
 
-    private fun isTapFileName(lowerName: String, relPath: String): Boolean =
-        "tap_" in lowerName || "_tap" in lowerName || relPath.contains("/tap")
+    private fun isTapFileName(lowerName: String, relPath: String): Boolean {
+        if (isFxOrNonGemAsset(lowerName, relPath) || isFretsDir(relPath)) return false
+        val stem = lowerName.substringBeforeLast('.')
+        return stem == "tap" || "tap_" in lowerName || "_tap" in lowerName || relPath.contains("/tap")
+    }
 
     private fun isFretPressedFileName(lowerName: String, relPath: String): Boolean {
+        if (isFxOrNonGemAsset(lowerName, relPath)) return false
         val isFret = isFretFileName(lowerName, relPath)
         return isFret && ("press" in lowerName || "lit" in lowerName || "active" in lowerName || "down" in lowerName || "hit" in lowerName)
     }
@@ -731,23 +909,115 @@ object CloneHeroThemeImporter {
             "button_" in lowerName ||
             "striker_" in lowerName ||
             "receptor_" in lowerName ||
-            relPath.contains("/frets/") ||
-            relPath.startsWith("frets/") ||
-            relPath.contains("/strikers/") ||
-            relPath.startsWith("strikers/") ||
-            relPath.contains("/receptors/") ||
-            relPath.startsWith("receptors/")
+            isFretsDir(relPath)
     }
 
     private fun isNoteFileName(lowerName: String, relPath: String): Boolean {
-        if (isFretFileName(lowerName, relPath) || isFlameFileName(lowerName, relPath) || isOpenNoteFileName(lowerName)) return false
+        if (isFxOrNonGemAsset(lowerName, relPath) || isFretFileName(lowerName, relPath) || isOpenNoteFileName(lowerName, relPath)) return false
+        val stem = lowerName.substringBeforeLast('.')
         return "note_" in lowerName ||
             "gem_" in lowerName ||
-            relPath.contains("/notes/") ||
-            relPath.startsWith("notes/") ||
-            relPath.contains("/gems/") ||
-            relPath.startsWith("gems/")
+            stem == "normal" ||
+            stem == "default" ||
+            stem == "note" ||
+            stem == "gem" ||
+            isNotesDir(relPath)
     }
+
+    /**
+     * Guards against importing multi-frame animation sprite sheets (like 4x4 flame grids
+     * with opaque black backgrounds) as a single note or fret icon.
+     */
+    private fun isValidSingleSpriteBitmap(bmp: Bitmap): Boolean {
+        val w = bmp.width
+        val h = bmp.height
+        if (w < 8 || h < 8) return false
+        val aspect = h.toFloat() / w.toFloat()
+        // Reject tall vertical strips (e.g. flame sheets) or super-wide horizontal strips
+        if (aspect > 1.42f || aspect < 0.25f) return false
+        // Reject images whose 4 corners are all opaque pure black (typical additive FX sheets)
+        val corners = listOf(
+            bmp.getPixel(0, 0),
+            bmp.getPixel(w - 1, 0),
+            bmp.getPixel(0, h - 1),
+            bmp.getPixel(w - 1, h - 1)
+        )
+        val allOpaqueBlack = corners.all { px ->
+            AndroidColor.alpha(px) > 220 &&
+                AndroidColor.red(px) < 18 &&
+                AndroidColor.green(px) < 18 &&
+                AndroidColor.blue(px) < 18
+        }
+        return !allOpaqueBlack
+    }
+
+    private fun isValidSingleSpriteFile(path: String): Boolean = runCatching {
+        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+        val bmp = BitmapFactory.decodeFile(path, opts) ?: return false
+        val ok = isValidSingleSpriteBitmap(bmp)
+        bmp.recycle()
+        ok
+    }.getOrDefault(false)
+
+    /**
+     * Decodes a CloneZones/GHLarp Star Power note sprite sheet (e.g. 512x256 = 4x4 grid or
+     * 256x256 = 2x4 grid of 128x64 frames) and crops frame (0,0) as a crisp single gem PNG.
+     * Single-frame images pass through validation unchanged.
+     */
+    private fun saveCroppedSpriteFrame(rawBytes: ByteArray, pngTarget: File): String? = runCatching {
+        val fullBmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size) ?: return null
+        val w = fullBmp.width
+        val h = fullBmp.height
+        val ratio = w.toFloat() / h.coerceAtLeast(1).toFloat()
+
+        val cropped: Bitmap = when {
+            w >= 256 && h >= 128 && w % 128 == 0 && h % 64 == 0 && (w > 128 || h > 64) -> {
+                Bitmap.createBitmap(fullBmp, 0, 0, 128, 64)
+            }
+            w >= 256 && h >= 128 && ratio >= 1.7f -> {
+                Bitmap.createBitmap(fullBmp, 0, 0, (w / 4).coerceAtLeast(1), (h / 4).coerceAtLeast(1))
+            }
+            w >= 256 && h >= 256 && kotlin.math.abs(w - h) < w * 0.12f -> {
+                Bitmap.createBitmap(fullBmp, 0, 0, (w / 2).coerceAtLeast(1), (h / 4).coerceAtLeast(1))
+            }
+            else -> fullBmp
+        }
+        if (cropped !== fullBmp) fullBmp.recycle()
+
+        if (!isValidSingleSpriteBitmap(cropped)) {
+            cropped.recycle()
+            return null
+        }
+        FileOutputStream(pngTarget).use { fos ->
+            cropped.compress(Bitmap.CompressFormat.PNG, 95, fos)
+        }
+        cropped.recycle()
+        pngTarget.absolutePath
+    }.getOrNull()
+
+    private fun saveSingleSpriteIfValid(rawBytes: ByteArray, pngTarget: File): String? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val aspect = bounds.outHeight.toFloat() / bounds.outWidth.toFloat()
+        if (aspect > 1.42f || aspect < 0.25f) return null
+
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > MAX_SPRITE_DIM_PX) {
+            sampleSize *= 2
+        }
+        val bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, BitmapFactory.Options().apply { inSampleSize = sampleSize })
+            ?: return null
+        if (!isValidSingleSpriteBitmap(bmp)) {
+            bmp.recycle()
+            return null
+        }
+        FileOutputStream(pngTarget).use { fos ->
+            bmp.compress(Bitmap.CompressFormat.PNG, 95, fos)
+        }
+        bmp.recycle()
+        pngTarget.absolutePath
+    }.getOrNull()
 
     private fun saveDownscaledImage(
         rawBytes: ByteArray,
@@ -809,17 +1079,24 @@ object CloneHeroThemeImporter {
             put("noteImagePaths", JSONArray(theme.noteImagePaths.map { it ?: "" }))
             put("hopoNoteImagePaths", JSONArray(theme.hopoNoteImagePaths.map { it ?: "" }))
             put("tapNoteImagePaths", JSONArray(theme.tapNoteImagePaths.map { it ?: "" }))
+            put("spNoteImagePaths", JSONArray(theme.spNoteImagePaths.map { it ?: "" }))
+            put("spHopoImagePaths", JSONArray(theme.spHopoImagePaths.map { it ?: "" }))
+            put("spTapImagePaths", JSONArray(theme.spTapImagePaths.map { it ?: "" }))
             put("fretImagePaths", JSONArray(theme.fretImagePaths.map { it ?: "" }))
             put("fretPressedImagePaths", JSONArray(theme.fretPressedImagePaths.map { it ?: "" }))
         }
         file.writeText(obj.toString(), Charsets.UTF_8)
     }
 
-    private fun readPathList(obj: JSONObject, key: String): List<String?> {
+    private fun readPathList(obj: JSONObject, key: String, validateSprite: Boolean = false): List<String?> {
         val arr = obj.optJSONArray(key) ?: return List(5) { null }
         return List(5) { idx ->
             val p = if (idx < arr.length()) arr.optString(idx, "") else ""
-            p.takeIf { it.isNotBlank() && File(it).exists() }
+            p.takeIf {
+                it.isNotBlank() &&
+                    File(it).exists() &&
+                    (!validateSprite || isValidSingleSpriteFile(it))
+            }
         }
     }
 
@@ -863,12 +1140,15 @@ object CloneHeroThemeImporter {
             sidebarLeftImagePath = existingPath("sidebarLeftImagePath"),
             sidebarRightImagePath = existingPath("sidebarRightImagePath"),
             flameImagePath = existingPath("flameImagePath"),
-            noteImagePaths = readPathList(obj, "noteImagePaths"),
-            hopoNoteImagePaths = readPathList(obj, "hopoNoteImagePaths"),
-            tapNoteImagePaths = readPathList(obj, "tapNoteImagePaths"),
+            noteImagePaths = readPathList(obj, "noteImagePaths", validateSprite = true),
+            hopoNoteImagePaths = readPathList(obj, "hopoNoteImagePaths", validateSprite = true),
+            tapNoteImagePaths = readPathList(obj, "tapNoteImagePaths", validateSprite = true),
+            spNoteImagePaths = readPathList(obj, "spNoteImagePaths", validateSprite = true),
+            spHopoImagePaths = readPathList(obj, "spHopoImagePaths", validateSprite = true),
+            spTapImagePaths = readPathList(obj, "spTapImagePaths", validateSprite = true),
             openNoteImagePath = existingPath("openNoteImagePath"),
-            fretImagePaths = readPathList(obj, "fretImagePaths"),
-            fretPressedImagePaths = readPathList(obj, "fretPressedImagePaths"),
+            fretImagePaths = readPathList(obj, "fretImagePaths", validateSprite = true),
+            fretPressedImagePaths = readPathList(obj, "fretPressedImagePaths", validateSprite = true),
             backgroundImagePath = existingPath("backgroundImagePath"),
             folderPath = folderPath,
             preferredGemStyle = gemStyle,
