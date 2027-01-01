@@ -71,8 +71,9 @@ fun MenuScreen(
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_stage_bg_1798689822554)
     } else null
-    val customBgFile = if (applyBgToMenu && !customBackgroundPath.isNullOrBlank()) {
-        File(customBackgroundPath).takeIf { it.exists() }
+    val customBgFile = if (applyBgToMenu) {
+        val candidate = customBackgroundPath?.takeIf { it.isNotBlank() } ?: palette.backgroundImagePath
+        candidate?.let { File(it) }?.takeIf { it.exists() }
     } else null
     val bgModel: Any = customBgFile ?: R.drawable.img_stage_bg_1798689822554
     val scrimMid = (backgroundDim * 0.72f).coerceIn(0.2f, 0.85f)

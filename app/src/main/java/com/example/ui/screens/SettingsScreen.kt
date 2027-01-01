@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.graphics.BitmapFactory
 import android.view.KeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -58,7 +59,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -68,16 +72,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.audio.RhythmAudioEngine
+import com.example.model.CloneHeroTheme
 import com.example.model.GameSettings
 import com.example.model.GemStyle
 import com.example.model.NoteType
 import com.example.model.PlayMode
 import com.example.model.VisualThemeId
 import com.example.model.defaultKeyBindings
+import com.example.ui.components.drawHitFlame
 import com.example.ui.components.drawStyledGem
 import com.example.ui.theme.FretRed
 import com.example.ui.theme.LaneColors
@@ -95,6 +103,7 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     settings: GameSettings,
     importedSongCount: Int,
+    importedThemes: List<CloneHeroTheme>,
     initialTab: Int,
     onBack: () -> Unit,
     onUpdateSettings: ((GameSettings) -> GameSettings) -> Unit,
@@ -103,7 +112,11 @@ fun SettingsScreen(
     onImportZip: () -> Unit,
     onClearImported: () -> Unit,
     onPickBackground: () -> Unit,
-    onClearBackground: () -> Unit
+    onClearBackground: () -> Unit,
+    onImportThemeFile: () -> Unit,
+    onImportThemeFolder: () -> Unit,
+    onSelectCustomTheme: (String?) -> Unit,
+    onDeleteCustomTheme: (String) -> Unit
 ) {
     val palette = LocalVisualTheme.current
     var tab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 5)) }
@@ -172,7 +185,17 @@ fun SettingsScreen(
             ) {
                 when (tab) {
                     0 -> GameplaySettingsTab(settings, onUpdateSettings, onApplyFullscreen)
-                    1 -> StyleSettingsTab(settings, onUpdateSettings, onPickBackground, onClearBackground)
+                    1 -> StyleSettingsTab(
+                        settings = settings,
+                        importedThemes = importedThemes,
+                        onUpdateSettings = onUpdateSettings,
+                        onPickBackground = onPickBackground,
+                        onClearBackground = onClearBackground,
+                        onImportThemeFile = onImportThemeFile,
+                        onImportThemeFolder = onImportThemeFolder,
+                        onSelectCustomTheme = onSelectCustomTheme,
+                        onDeleteCustomTheme = onDeleteCustomTheme
+                    )
                     2 -> HitboxSettingsTab(settings, onUpdateSettings)
                     3 -> CalibrationAndAudioTab(settings, onUpdateSettings)
                     4 -> KeyboardBindingsTab(settings, onUpdateSettings)
@@ -186,27 +209,41 @@ fun SettingsScreen(
 @Composable
 private fun StyleSettingsTab(
     settings: GameSettings,
+    importedThemes: List<CloneHeroTheme>,
     onUpdateSettings: ((GameSettings) -> GameSettings) -> Unit,
     onPickBackground: () -> Unit,
-    onClearBackground: () -> Unit
+    onClearBackground: () -> Unit,
+    onImportThemeFile: () -> Unit,
+    onImportThemeFolder: () -> Unit,
+    onSelectCustomTheme: (String?) -> Unit,
+    onDeleteCustomTheme: (String) -> Unit
 ) {
     val palette = LocalVisualTheme.current
-    val customBgFile = remember(settings.customBackgroundPath) {
-        settings.customBackgroundPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+    val customBgFile = remember(settings.customBackgroundPath, palette.backgroundImagePath) {
+        val candidate = settings.customBackgroundPath?.takeIf { it.isNotBlank() } ?: palette.backgroundImagePath
+        candidate?.let { File(it) }?.takeIf { it.exists() }
     }
-    val hasCustomBg = customBgFile != null
+    val hasGalleryBg = !settings.customBackgroundPath.isNullOrBlank() && File(settings.customBackgroundPath).exists()
+    val previewHighwayBmp: ImageBitmap? = remember(palette.highwayImagePath) {
+        palette.highwayImagePath?.takeIf { it.isNotBlank() }?.let { path ->
+            runCatching {
+                val f = File(path)
+                if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
+            }.getOrNull()
+        }
+    }
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_stage_bg_1798689822554)
     } else null
 
     Row(
-        modifier = Modifier.fillMaxSize().padding(18.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp)
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Left: Gem style, Theme swatches, Custom background controls
+        // Left: Gem style, Built-in Themes, Clone Hero / GHLarp Theme Importer, Parts, Background
         Column(
-            modifier = Modifier.weight(0.58f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.weight(0.59f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 1. Gem styles
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -228,7 +265,7 @@ private fun StyleSettingsTab(
                             border = BorderStroke(1.dp, if (active) palette.accent else palette.surfaceBorder),
                             modifier = Modifier.height(48.dp).testTag("gem_style_${style.name.lowercase()}")
                         ) {
-                            Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
                                 Text(
                                     text = style.labelEs,
                                     style = MaterialTheme.typography.labelLarge,
@@ -240,7 +277,7 @@ private fun StyleSettingsTab(
                 }
             }
 
-            // 2. Visual themes
+            // 2. Built-in Visual themes
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = stringResource(R.string.label_visual_theme).uppercase(),
@@ -253,28 +290,32 @@ private fun StyleSettingsTab(
                 ) {
                     VisualThemeId.entries.forEach { themeId ->
                         val swatch = visualThemePalette(themeId)
-                        val active = settings.visualTheme == themeId
+                        val active = settings.activeCustomThemeId == null && settings.visualTheme == themeId
                         Surface(
-                            onClick = { onUpdateSettings { it.copy(visualTheme = themeId) } },
+                            onClick = {
+                                onUpdateSettings {
+                                    it.copy(visualTheme = themeId, activeCustomThemeId = null)
+                                }
+                            },
                             shape = RoundedCornerShape(12.dp),
                             color = swatch.surface,
                             border = BorderStroke(
                                 width = if (active) 2.dp else 1.dp,
                                 color = if (active) swatch.accent else swatch.surfaceBorder
                             ),
-                            modifier = Modifier.height(52.dp).testTag("theme_${themeId.name.lowercase()}")
+                            modifier = Modifier.height(48.dp).testTag("theme_${themeId.name.lowercase()}")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
+                                modifier = Modifier.padding(horizontal = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .size(14.dp)
+                                        .clip(RoundedCornerShape(7.dp))
                                         .background(swatch.accent)
-                                        .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                                        .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(7.dp))
                                 )
                                 Text(
                                     text = themeId.labelEs,
@@ -287,17 +328,187 @@ private fun StyleSettingsTab(
                 }
             }
 
-            // 3. Custom background image picker
+            // 3. Clone Hero / GHLarp Theme Compatibility Importer
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = palette.surfaceHigh.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, palette.surfaceBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.label_ch_themes).uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.accent
+                        )
+                        if (settings.activeCustomThemeId != null) {
+                            TextButton(
+                                onClick = { onSelectCustomTheme(null) },
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.btn_use_builtin_theme),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.desc_ch_themes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onImportThemeFile,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.accent,
+                                contentColor = palette.background
+                            ),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("style_import_theme_file_btn")
+                        ) {
+                            Icon(painterResource(R.drawable.ic_upload_file), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(stringResource(R.string.btn_import_theme_file), style = MaterialTheme.typography.labelMedium)
+                        }
+                        OutlinedButton(
+                            onClick = onImportThemeFolder,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.7f)),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("style_import_theme_folder_btn")
+                        ) {
+                            Icon(painterResource(R.drawable.ic_folder_open), contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(stringResource(R.string.btn_import_theme_folder), style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                        }
+                    }
+
+                    if (importedThemes.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            importedThemes.forEach { chTheme ->
+                                val active = settings.activeCustomThemeId == chTheme.id
+                                Surface(
+                                    onClick = { onSelectCustomTheme(chTheme.id) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (active) palette.accent.copy(alpha = 0.16f) else palette.surface,
+                                    border = BorderStroke(1.dp, if (active) palette.accent else palette.surfaceBorder),
+                                    modifier = Modifier.fillMaxWidth().testTag("ch_theme_${chTheme.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                chTheme.laneColorsArgb.forEach { argb ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(10.dp)
+                                                            .clip(RoundedCornerShape(5.dp))
+                                                            .background(Color(argb))
+                                                    )
+                                                }
+                                            }
+                                            Column {
+                                                Text(
+                                                    text = chTheme.name,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = if (active) palette.accent else TextPrimary
+                                                )
+                                                val extras = buildList {
+                                                    add(chTheme.sourceType)
+                                                    if (chTheme.hasCustomHighway) add("Mástil")
+                                                    if (chTheme.hasCustomBackground) add("Fondo")
+                                                }.joinToString(" · ")
+                                                Text(
+                                                    text = extras,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TextMuted
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteCustomTheme(chTheme.id) },
+                                            modifier = Modifier.testTag("delete_ch_theme_${chTheme.id}")
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_delete_outline),
+                                                contentDescription = stringResource(R.string.cd_delete_theme),
+                                                tint = FretRed,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. GHLarp visual part toggles
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.label_ghlarp_parts).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PartToggleChip(
+                        label = stringResource(R.string.part_hit_flames),
+                        checked = settings.showHitFlames,
+                        onToggle = { onUpdateSettings { it.copy(showHitFlames = !it.showHitFlames) } }
+                    )
+                    PartToggleChip(
+                        label = stringResource(R.string.part_highway_rails),
+                        checked = settings.showHighwayRails,
+                        onToggle = { onUpdateSettings { it.copy(showHighwayRails = !it.showHighwayRails) } }
+                    )
+                    PartToggleChip(
+                        label = stringResource(R.string.part_highway_backing),
+                        checked = settings.showHighwayBacking,
+                        onToggle = { onUpdateSettings { it.copy(showHighwayBacking = !it.showHighwayBacking) } }
+                    )
+                    PartToggleChip(
+                        label = stringResource(R.string.part_beat_lines),
+                        checked = settings.showBeatLines,
+                        onToggle = { onUpdateSettings { it.copy(showBeatLines = !it.showBeatLines) } }
+                    )
+                    PartToggleChip(
+                        label = stringResource(R.string.part_sustains),
+                        checked = settings.showSustains,
+                        onToggle = { onUpdateSettings { it.copy(showSustains = !it.showSustains) } }
+                    )
+                }
+            }
+
+            // 5. Custom background image picker
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = stringResource(R.string.label_custom_bg).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted
-                )
-                Text(
-                    text = stringResource(R.string.desc_custom_bg),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -321,7 +532,7 @@ private fun StyleSettingsTab(
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.btn_pick_bg), style = MaterialTheme.typography.labelLarge)
                     }
-                    if (hasCustomBg) {
+                    if (hasGalleryBg) {
                         OutlinedButton(
                             onClick = onClearBackground,
                             shape = RoundedCornerShape(10.dp),
@@ -357,10 +568,10 @@ private fun StyleSettingsTab(
             )
         }
 
-        // Right: Live preview of selected background + theme highway + gem style
+        // Right: Live preview of selected background + theme highway + rails + flames + gem style
         Box(
             modifier = Modifier
-                .weight(0.42f)
+                .weight(0.41f)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(16.dp))
                 .background(palette.background)
@@ -396,26 +607,62 @@ private fun StyleSettingsTab(
                     lineTo(cx - botHw, botY)
                     close()
                 }
-                drawPath(
-                    path = deck,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(palette.deckTop, palette.deckMid, palette.deckBottom),
-                        startY = topY,
-                        endY = botY
+                if (settings.showHighwayBacking) {
+                    drawPath(
+                        path = deck,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(palette.deckTop, palette.deckMid, palette.deckBottom),
+                            startY = topY,
+                            endY = botY
+                        )
                     )
-                )
-                for (i in 1..4) {
-                    val tx = cx - topHw + topHw * 2f * (i / 5f)
-                    val bx = cx - botHw + botHw * 2f * (i / 5f)
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.14f),
-                        start = Offset(tx, topY),
-                        end = Offset(bx, botY),
-                        strokeWidth = 1.4f
-                    )
+                    if (previewHighwayBmp != null && previewHighwayBmp.width > 0 && previewHighwayBmp.height > 0) {
+                        clipPath(deck) {
+                            val dw = (botHw * 2f).roundToInt().coerceAtLeast(1)
+                            val dh = (botY - topY).roundToInt().coerceAtLeast(1)
+                            drawImage(
+                                image = previewHighwayBmp,
+                                dstOffset = IntOffset((cx - botHw).roundToInt(), topY.roundToInt()),
+                                dstSize = IntSize(dw, dh),
+                                alpha = 0.72f
+                            )
+                            drawPath(
+                                path = deck,
+                                color = Color.Black.copy(alpha = 0.34f)
+                            )
+                        }
+                    }
+                    for (i in 1..4) {
+                        val tx = cx - topHw + topHw * 2f * (i / 5f)
+                        val bx = cx - botHw + botHw * 2f * (i / 5f)
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.16f),
+                            start = Offset(tx, topY),
+                            end = Offset(bx, botY),
+                            strokeWidth = 1.4f
+                        )
+                    }
                 }
-                drawLine(palette.railColor, Offset(cx - topHw, topY), Offset(cx - botHw, botY), strokeWidth = 4f)
-                drawLine(palette.railColor, Offset(cx + topHw, topY), Offset(cx + botHw, botY), strokeWidth = 4f)
+                if (settings.showBeatLines) {
+                    for (step in listOf(0.30f, 0.50f, 0.72f)) {
+                        val y = topY + (botY - topY) * step
+                        val hw = topHw + (botHw - topHw) * step
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.22f),
+                            start = Offset(cx - hw, y),
+                            end = Offset(cx + hw, y),
+                            strokeWidth = 1.6f
+                        )
+                    }
+                }
+                if (settings.showHighwayRails) {
+                    drawLine(Color.Black.copy(alpha = 0.7f), Offset(cx - topHw, topY), Offset(cx - botHw, botY), strokeWidth = 8f)
+                    drawLine(Color.Black.copy(alpha = 0.7f), Offset(cx + topHw, topY), Offset(cx + botHw, botY), strokeWidth = 8f)
+                    drawLine(palette.railColor, Offset(cx - topHw, topY), Offset(cx - botHw, botY), strokeWidth = 4.2f)
+                    drawLine(palette.railColor, Offset(cx + topHw, topY), Offset(cx + botHw, botY), strokeWidth = 4.2f)
+                    drawLine(Color.White.copy(alpha = 0.5f), Offset(cx - topHw + 1f, topY), Offset(cx - botHw + 1f, botY), strokeWidth = 1.3f)
+                    drawLine(Color.White.copy(alpha = 0.5f), Offset(cx + topHw - 1f, topY), Offset(cx + botHw - 1f, botY), strokeWidth = 1.3f)
+                }
 
                 fun previewLaneX(lane: Int, y: Float): Float {
                     val t = ((y - topY) / (botY - topY)).coerceIn(0f, 1f)
@@ -424,7 +671,7 @@ private fun StyleSettingsTab(
                     return cx - hw + lw * (lane + 0.5f)
                 }
 
-                // Back row: Star Power + HOPO + TAP preview
+                // Back row: Star Power + TAP preview
                 val backY = h * 0.36f
                 val backRx = w * 0.052f
                 val backRy = backRx * 0.48f
@@ -449,10 +696,21 @@ private fun StyleSettingsTab(
                     accentColor = palette.accent
                 )
 
-                // Front row: all 5 lane colors showcasing current gem style
-                val frontY = h * 0.68f
+                // Front row: all 5 lane colors showcasing current gem style + hit flame preview on yellow
+                val frontY = h * 0.69f
                 val frontRx = w * 0.068f
                 val frontRy = frontRx * 0.48f
+                if (settings.showHitFlames) {
+                    drawHitFlame(
+                        centerX = previewLaneX(2, frontY),
+                        baseY = frontY + 4f,
+                        radiusX = frontRx * 1.25f,
+                        height = frontRx * 2.4f,
+                        intensity = 0.92f,
+                        wobble = 0.35f,
+                        outerColor = palette.flameColor
+                    )
+                }
                 for (lane in 0..4) {
                     val noteType = when (lane) {
                         1 -> NoteType.HOPO
@@ -472,7 +730,7 @@ private fun StyleSettingsTab(
                 }
             }
             Text(
-                text = "VISTA PREVIA · ${settings.gemStyle.labelEs.uppercase()}",
+                text = (palette.customThemeName ?: settings.visualTheme.labelEs).uppercase() + " · ${settings.gemStyle.labelEs.uppercase()}",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = palette.accent,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
@@ -482,6 +740,30 @@ private fun StyleSettingsTab(
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PartToggleChip(
+    label: String,
+    checked: Boolean,
+    onToggle: () -> Unit
+) {
+    val palette = LocalVisualTheme.current
+    Surface(
+        onClick = onToggle,
+        shape = RoundedCornerShape(10.dp),
+        color = if (checked) palette.accent.copy(alpha = 0.18f) else palette.surface,
+        border = BorderStroke(1.dp, if (checked) palette.accent else palette.surfaceBorder),
+        modifier = Modifier.height(48.dp)
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = (if (checked) "✓ " else "") + label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (checked) palette.accent else TextMuted
             )
         }
     }

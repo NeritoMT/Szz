@@ -35,10 +35,125 @@ fun DrawScope.drawStyledGem(
         return
     }
     when (style) {
+        GemStyle.GH_STYLE -> drawGhStyleGem(center, rx, ry, color, type, accentColor)
         GemStyle.DISC_3D -> drawDisc3DGem(center, rx, ry, color, type, accentColor)
         GemStyle.HEXAGON -> drawHexagonGem(center, rx, ry, color, type, accentColor)
         GemStyle.DIAMOND -> drawDiamondGem(center, rx, ry, color, type, accentColor)
         GemStyle.CLASSIC -> drawClassicOvalGem(center, rx, ry, color, type, accentColor)
+    }
+}
+
+/**
+ * Guitar Hero III / GHLarp signature note puck:
+ * Extruded dark metal skirt, vivid colored outer ring, crisp chrome/silver inner bezel,
+ * glossy dark-center cap for STRUM, luminous white cap for HOPO, and glowing ring for TAP.
+ */
+private fun DrawScope.drawGhStyleGem(
+    center: Offset,
+    rx: Float,
+    ry: Float,
+    color: Color,
+    type: NoteType,
+    accentColor: Color
+) {
+    val depth = (ry * 0.56f).coerceAtLeast(3.5f)
+
+    // Subtle ground contact shadow
+    drawOval(
+        color = Color.Black.copy(alpha = 0.65f),
+        topLeft = Offset(center.x - rx * 1.12f, center.y - ry * 0.72f + depth * 0.85f),
+        size = Size(rx * 2.24f, ry * 2.02f)
+    )
+    // Extruded metallic dark puck base (3D height)
+    drawOval(
+        brush = Brush.verticalGradient(
+            colors = listOf(Color(0xFF424754), Color(0xFF15171F), Color(0xFF0A0B0F)),
+            startY = center.y - ry * 0.3f,
+            endY = center.y + ry + depth
+        ),
+        topLeft = Offset(center.x - rx * 1.05f, center.y - ry * 0.9f + depth * 0.58f),
+        size = Size(rx * 2.1f, ry * 1.98f)
+    )
+    // Outer vivid colored casing ring
+    drawOval(
+        brush = Brush.verticalGradient(
+            colors = listOf(Color.White.copy(alpha = 0.72f), color, color.copy(alpha = 0.78f)),
+            startY = center.y - ry * 1.05f,
+            endY = center.y + ry
+        ),
+        topLeft = Offset(center.x - rx, center.y - ry),
+        size = Size(rx * 2f, ry * 1.9f)
+    )
+    // Crisp chrome/silver outer lip
+    drawOval(
+        color = if (type == NoteType.TAP) accentColor else Color(0xFFE8ECF5),
+        topLeft = Offset(center.x - rx, center.y - ry),
+        size = Size(rx * 2f, ry * 1.9f),
+        style = Stroke(width = if (type == NoteType.TAP) 3.4f else 2.2f)
+    )
+    // Inner silver collar separating ring from note core
+    drawOval(
+        color = Color(0xFFDFE5F0).copy(alpha = 0.88f),
+        topLeft = Offset(center.x - rx * 0.72f, center.y - ry * 0.68f),
+        size = Size(rx * 1.44f, ry * 1.32f),
+        style = Stroke(width = 1.9f)
+    )
+
+    when (type) {
+        NoteType.STRUM -> {
+            // Iconic GH3 / GHLarp glossy dark-slate domed center
+            drawOval(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFF565B68), Color(0xFF1A1C24), Color(0xFF0C0D12)),
+                    startY = center.y - ry * 0.64f,
+                    endY = center.y + ry * 0.62f
+                ),
+                topLeft = Offset(center.x - rx * 0.67f, center.y - ry * 0.63f),
+                size = Size(rx * 1.34f, ry * 1.22f)
+            )
+            // Upper crescent specular gleam
+            drawOval(
+                color = Color.White.copy(alpha = 0.66f),
+                topLeft = Offset(center.x - rx * 0.36f, center.y - ry * 0.48f),
+                size = Size(rx * 0.72f, ry * 0.36f)
+            )
+        }
+        NoteType.HOPO -> {
+            // Prominent luminous white cap (classic GH3 hammer-on look)
+            drawOval(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.White, Color(0xFFD9E6F5)),
+                    startY = center.y - ry * 0.68f,
+                    endY = center.y + ry * 0.56f
+                ),
+                topLeft = Offset(center.x - rx * 0.66f, center.y - ry * 0.66f),
+                size = Size(rx * 1.32f, ry * 1.2f)
+            )
+            drawOval(
+                color = color.copy(alpha = 0.38f),
+                topLeft = Offset(center.x - rx * 0.66f, center.y - ry * 0.66f),
+                size = Size(rx * 1.32f, ry * 1.2f),
+                style = Stroke(width = 1.6f)
+            )
+        }
+        NoteType.TAP -> {
+            drawOval(
+                color = Color(0xE6060A14),
+                topLeft = Offset(center.x - rx * 0.65f, center.y - ry * 0.62f),
+                size = Size(rx * 1.3f, ry * 1.18f)
+            )
+            drawCircle(
+                color = accentColor,
+                radius = (ry * 0.46f).coerceAtLeast(2.4f),
+                center = center,
+                style = Stroke(width = 2.4f)
+            )
+            drawCircle(
+                color = Color.White,
+                radius = (ry * 0.24f).coerceAtLeast(1.6f),
+                center = center
+            )
+        }
     }
 }
 
@@ -280,6 +395,7 @@ private fun DrawScope.drawStyledStarGem(
 ) {
     val spikes = if (style == GemStyle.DIAMOND) 4 else 5
     val innerMult = when (style) {
+        GemStyle.GH_STYLE -> 0.52f
         GemStyle.DISC_3D -> 0.56f
         GemStyle.HEXAGON -> 0.62f
         GemStyle.DIAMOND -> 0.48f

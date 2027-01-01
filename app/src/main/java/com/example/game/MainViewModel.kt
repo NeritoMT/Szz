@@ -10,8 +10,10 @@ import com.example.chart.ChartParser
 import com.example.chart.MidiParser
 import com.example.chart.SongImporter
 import com.example.data.BackgroundImageStore
+import com.example.data.CloneHeroThemeImporter
 import com.example.data.LocalPreferencesStore
 import com.example.model.ChartFormat
+import com.example.model.CloneHeroTheme
 import com.example.model.Difficulty
 import com.example.model.GameResult
 import com.example.model.GameSettings
@@ -67,8 +69,12 @@ data class UiState(
     val isPaused: Boolean = false,
     val hud: HudSnapshot = HudSnapshot(),
     val lastResult: GameResult? = null,
-    val settingsInitialTab: Int = 0
-)
+    val settingsInitialTab: Int = 0,
+    val importedThemes: List<CloneHeroTheme> = emptyList()
+) {
+    val activeCustomTheme: CloneHeroTheme?
+        get() = settings.activeCustomThemeId?.let { id -> importedThemes.firstOrNull { it.id == id } }
+}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -87,10 +93,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         val loadedSettings = prefs.loadSettings()
         val records = prefs.loadBestRecords()
+        val themes = CloneHeroThemeImporter.loadAllImported(application)
+        val validThemeId = loadedSettings.activeCustomThemeId?.takeIf { id -> themes.any { it.id == id } }
+        val normalizedSettings = if (validThemeId != loadedSettings.activeCustomThemeId) {
+            loadedSettings.copy(activeCustomThemeId = validThemeId)
+        } else loadedSettings
         _uiState.value = _uiState.value.copy(
-            settings = loadedSettings,
-            selectedDifficulty = loadedSettings.selectedDifficulty,
-            bestRecords = records
+            settings = normalizedSettings,
+            selectedDifficulty = normalizedSettings.selectedDifficulty,
+            bestRecords = records,
+            importedThemes = themes
         )
         refreshSongs()
     }
@@ -191,6 +203,105 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             updateSettings { it.copy(customBackgroundPath = null) }
             _uiState.value = _uiState.value.copy(statusMessage = "Fondo por defecto restaurado")
+        }
+    }
+
+    fun importThemeDocument(uri: Uri) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                loadingMessage = "Importando tema Clone Hero...",
+                loadingCurrent = 0,
+                loadingTotal = 0,
+                canCancelLoading = false
+            )
+            val result = withContext(Dispatchers.IO) {
+                CloneHeroThemeImporter.importFromDocument(getApplication(), uri)
+            }
+            handleThemeImportResult(result)
+        }
+    }
+
+    fun importThemeFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                loadingMessage = "Escaneando carpeta de temas...",
+                loadingCurrent = 0,
+                loadingTotal = 0,
+                canCancelLoading = false
+            )
+            val result = withContext(Dispatchers.IO) {
+                CloneHeroThemeImporter.importFromFolder(getApplication(), treeUri)
+            }
+            handleThemeImportResult(result)
+        }
+    }
+
+    private fun handleThemeImportResult(result: CloneHeroThemeImporter.ImportResult) {
+        when (result) {
+            is CloneHeroThemeImporter.ImportResult.Success -> {
+                val allThemes = CloneHeroThemeImporter.loadAllImported(getApplication())
+                val activate = result.imported.firstOrNull()
+                if (activate != null) {
+                    val updatedSettings = _uiState.value.settings.copy(
+                        activeCustomThemeId = activate.id,
+                        gemStyle = activate.preferredGemStyle ?: _uiState.value.settings.gemStyle
+                    )
+                    prefs.saveSettings(updatedSettings)
+                    _activeSession.value?.applyLiveSettings(updatedSettings)
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        importedThemes = allThemes,
+                        settings = updatedSettings,
+                        statusMessage = result.messageEs
+                    )
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        importedThemes = allThemes,
+                        statusMessage = result.messageEs
+                    )
+                }
+            }
+            is CloneHeroThemeImporter.ImportResult.Error -> {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    statusMessage = result.messageEs
+                )
+            }
+        }
+    }
+
+    fun selectCustomTheme(themeId: String?) {
+        val target = themeId?.let { id -> _uiState.value.importedThemes.firstOrNull { it.id == id } }
+        updateSettings { s ->
+            s.copy(
+                activeCustomThemeId = target?.id,
+                gemStyle = target?.preferredGemStyle ?: s.gemStyle
+            )
+        }
+    }
+
+    fun deleteCustomTheme(themeId: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                CloneHeroThemeImporter.deleteTheme(getApplication(), themeId)
+            }
+            val remaining = _uiState.value.importedThemes.filterNot { it.id == themeId }
+            val clearedActive = if (_uiState.value.settings.activeCustomThemeId == themeId) {
+                val updated = _uiState.value.settings.copy(activeCustomThemeId = null)
+                prefs.saveSettings(updated)
+                _activeSession.value?.applyLiveSettings(updated)
+                updated
+            } else {
+                _uiState.value.settings
+            }
+            _uiState.value = _uiState.value.copy(
+                importedThemes = remaining,
+                settings = clearedActive,
+                statusMessage = "Tema eliminado"
+            )
         }
     }
 

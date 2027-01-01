@@ -34,6 +34,7 @@ enum class NoteModifier(val labelEs: String) {
 }
 
 enum class GemStyle(val labelEs: String) {
+    GH_STYLE("GH / GHLarp"),
     DISC_3D("Disco 3D"),
     HEXAGON("Hexágono"),
     DIAMOND("Diamante"),
@@ -42,6 +43,8 @@ enum class GemStyle(val labelEs: String) {
 
 enum class VisualThemeId(val labelEs: String) {
     CYBER_NEON("Neón"),
+    GH3_CLASSIC("GH3 Clásico"),
+    GHWOR_STEEL("GHWoR Acero"),
     SYNTHWAVE("Synthwave"),
     EMERALD_MATRIX("Matriz"),
     INFERNO("Infierno"),
@@ -387,11 +390,17 @@ data class GameSettings(
     val skipDuplicates: Boolean = true,
     val importCovers: Boolean = true,
     val maxSubfolderDepth: Int = 5,
-    val gemStyle: GemStyle = GemStyle.DISC_3D,
+    val gemStyle: GemStyle = GemStyle.GH_STYLE,
     val visualTheme: VisualThemeId = VisualThemeId.CYBER_NEON,
+    val activeCustomThemeId: String? = null,
     val customBackgroundPath: String? = null,
     val backgroundDim: Float = 0.68f,
     val applyBgToMenu: Boolean = true,
+    val showHitFlames: Boolean = true,
+    val showBeatLines: Boolean = true,
+    val showHighwayBacking: Boolean = true,
+    val showHighwayRails: Boolean = true,
+    val showSustains: Boolean = true,
     val cheats: CheatSettings = CheatSettings(),
     val keyBindings: KeyBindings = defaultKeyBindings()
 )

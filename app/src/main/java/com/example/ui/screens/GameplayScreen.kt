@@ -145,8 +145,9 @@ fun GameplayScreen(
         painterResource(R.drawable.img_stage_bg_1798689822554)
     } else null
 
-    val customBgFile = remember(settings.customBackgroundPath) {
-        settings.customBackgroundPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+    val customBgFile = remember(settings.customBackgroundPath, palette.backgroundImagePath) {
+        val candidate = settings.customBackgroundPath?.takeIf { it.isNotBlank() } ?: palette.backgroundImagePath
+        candidate?.let { File(it) }?.takeIf { it.exists() }
     }
     val bgModel: Any = customBgFile ?: R.drawable.img_stage_bg_1798689822554
     val scrimAlpha = settings.backgroundDim.coerceIn(0.2f, 0.92f)

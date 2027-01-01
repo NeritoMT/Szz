@@ -73,7 +73,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
-            FretPulseTheme(visualThemeId = uiState.settings.visualTheme) {
+            FretPulseTheme(
+                visualThemeId = uiState.settings.visualTheme,
+                activeCustomTheme = uiState.activeCustomTheme
+            ) {
                 val palette = LocalVisualTheme.current
                 val snackbarHostState = remember { SnackbarHostState() }
 
@@ -93,6 +96,18 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.PickVisualMedia()
                 ) { uri ->
                     if (uri != null) viewModel.setCustomBackground(uri)
+                }
+
+                val themeFilePicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri != null) viewModel.importThemeDocument(uri)
+                }
+
+                val themeFolderPicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocumentTree()
+                ) { uri ->
+                    if (uri != null) viewModel.importThemeFolder(uri)
                 }
 
                 LaunchedEffect(uiState.statusMessage) {
@@ -210,6 +225,7 @@ class MainActivity : ComponentActivity() {
                             AppScreen.SETTINGS -> SettingsScreen(
                                 settings = uiState.settings,
                                 importedSongCount = uiState.songs.count { !it.isBuiltIn },
+                                importedThemes = uiState.importedThemes,
                                 initialTab = uiState.settingsInitialTab,
                                 onBack = { viewModel.navigateTo(AppScreen.MENU) },
                                 onUpdateSettings = viewModel::updateSettings,
@@ -222,7 +238,11 @@ class MainActivity : ComponentActivity() {
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
                                 },
-                                onClearBackground = viewModel::clearCustomBackground
+                                onClearBackground = viewModel::clearCustomBackground,
+                                onImportThemeFile = { themeFilePicker.launch(arrayOf("*/*")) },
+                                onImportThemeFolder = { themeFolderPicker.launch(null) },
+                                onSelectCustomTheme = viewModel::selectCustomTheme,
+                                onDeleteCustomTheme = viewModel::deleteCustomTheme
                             )
                         }
 

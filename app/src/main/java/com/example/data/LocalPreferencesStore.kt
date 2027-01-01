@@ -59,9 +59,15 @@ class LocalPreferencesStore(context: Context) {
             visualTheme = runCatching {
                 VisualThemeId.valueOf(prefs.getString("visual_theme", defaults.visualTheme.name) ?: defaults.visualTheme.name)
             }.getOrDefault(defaults.visualTheme),
+            activeCustomThemeId = prefs.getString("active_custom_theme_id", null)?.takeIf { it.isNotBlank() },
             customBackgroundPath = prefs.getString("custom_bg_path", null)?.takeIf { it.isNotBlank() },
             backgroundDim = prefs.getFloat("bg_dim", defaults.backgroundDim).coerceIn(0.2f, 0.92f),
             applyBgToMenu = prefs.getBoolean("bg_apply_menu", defaults.applyBgToMenu),
+            showHitFlames = prefs.getBoolean("part_hit_flames", defaults.showHitFlames),
+            showBeatLines = prefs.getBoolean("part_beat_lines", defaults.showBeatLines),
+            showHighwayBacking = prefs.getBoolean("part_hw_backing", defaults.showHighwayBacking),
+            showHighwayRails = prefs.getBoolean("part_hw_rails", defaults.showHighwayRails),
+            showSustains = prefs.getBoolean("part_sustains", defaults.showSustains),
             cheats = CheatSettings(
                 autoplay = prefs.getBoolean("cheat_autoplay", false),
                 infiniteStarPower = prefs.getBoolean("cheat_inf_sp", false),
@@ -104,6 +110,11 @@ class LocalPreferencesStore(context: Context) {
             putInt("import_max_depth", s.maxSubfolderDepth.coerceIn(1, 8))
             putString("gem_style", s.gemStyle.name)
             putString("visual_theme", s.visualTheme.name)
+            if (s.activeCustomThemeId.isNullOrBlank()) {
+                remove("active_custom_theme_id")
+            } else {
+                putString("active_custom_theme_id", s.activeCustomThemeId)
+            }
             if (s.customBackgroundPath.isNullOrBlank()) {
                 remove("custom_bg_path")
             } else {
@@ -111,6 +122,11 @@ class LocalPreferencesStore(context: Context) {
             }
             putFloat("bg_dim", s.backgroundDim.coerceIn(0.2f, 0.92f))
             putBoolean("bg_apply_menu", s.applyBgToMenu)
+            putBoolean("part_hit_flames", s.showHitFlames)
+            putBoolean("part_beat_lines", s.showBeatLines)
+            putBoolean("part_hw_backing", s.showHighwayBacking)
+            putBoolean("part_hw_rails", s.showHighwayRails)
+            putBoolean("part_sustains", s.showSustains)
             putBoolean("cheat_autoplay", s.cheats.autoplay)
             putBoolean("cheat_inf_sp", s.cheats.infiniteStarPower)
             putBoolean("cheat_wide_window", s.cheats.wideWindow)

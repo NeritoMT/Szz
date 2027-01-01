@@ -12,21 +12,28 @@ import org.junit.Test
 class StyleSettingsTest {
 
     @Test
-    fun defaultsUseDisc3DGemsAndCyberNeonTheme() {
+    fun defaultsUseGhStyleGemsAndCyberNeonTheme() {
         val settings = GameSettings()
-        assertEquals(GemStyle.DISC_3D, settings.gemStyle)
+        assertEquals(GemStyle.GH_STYLE, settings.gemStyle)
         assertEquals(VisualThemeId.CYBER_NEON, settings.visualTheme)
         assertNull(settings.customBackgroundPath)
+        assertNull(settings.activeCustomThemeId)
         assertEquals(0.68f, settings.backgroundDim, 0.001f)
         assertTrue(settings.applyBgToMenu)
+        assertTrue(settings.showHitFlames)
+        assertTrue(settings.showBeatLines)
+        assertTrue(settings.showHighwayBacking)
+        assertTrue(settings.showHighwayRails)
+        assertTrue(settings.showSustains)
     }
 
     @Test
     fun everyVisualThemeReturnsDistinctPaletteWithFiveLanes() {
         val palettes = VisualThemeId.entries.map { visualThemePalette(it) }
-        assertEquals(5, palettes.size)
+        assertEquals(7, palettes.size)
         palettes.forEach { p ->
             assertEquals(5, p.laneColors.size)
+            assertEquals(5, p.sustainColors.size)
         }
         val distinctAccents = palettes.map { it.accent }.toSet()
         assertEquals(palettes.size, distinctAccents.size)
@@ -34,7 +41,7 @@ class StyleSettingsTest {
 
     @Test
     fun allGemStylesExposeSpanishLabels() {
-        assertEquals(4, GemStyle.entries.size)
+        assertEquals(5, GemStyle.entries.size)
         GemStyle.entries.forEach { style ->
             assertTrue(style.labelEs.isNotBlank())
         }

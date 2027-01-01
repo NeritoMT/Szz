@@ -91,4 +91,16 @@
     <string name="label_bg_dim">Oscuridad del fondo</string>
     <string name="label_bg_on_menu">Mostrar también en el menú</string>
     <string name="desc_bg_on_menu">Usa tu imagen personalizada también en la pantalla principal.</string>
+    <string name="label_ch_themes">Temas Clone Hero / GHLarp</string>
+    <string name="desc_ch_themes">Importa perfiles de color (.ini, .cfg), paquetes .zip o carpetas de temas tipo GHLarp con texturas de mástil y fondo.</string>
+    <string name="btn_import_theme_file">IMPORTAR .INI / .ZIP</string>
+    <string name="btn_import_theme_folder">CARPETA DE TEMAS</string>
+    <string name="btn_use_builtin_theme">Usar tema integrado</string>
+    <string name="label_ghlarp_parts">Partes del mástil (estilo GHLarp)</string>
+    <string name="part_hit_flames">Llamas al golpear</string>
+    <string name="part_beat_lines">Líneas de compás</string>
+    <string name="part_highway_backing">Fondo y cuerdas</string>
+    <string name="part_highway_rails">Rieles metálicos</string>
+    <string name="part_sustains">Colas (sustains)</string>
+    <string name="cd_delete_theme">Eliminar tema importado</string>
 </resources>

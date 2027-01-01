@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.model.CloneHeroTheme
 import com.example.model.VisualThemeId
 
 data class VisualThemePalette(
@@ -28,7 +29,13 @@ data class VisualThemePalette(
     val spDeckMid: Color,
     val spDeckBottom: Color,
     val horizonFade: Color,
-    val laneColors: List<Color> = LaneColors
+    val flameColor: Color = Color(0xFFFF8E1C),
+    val openNoteColor: Color = FretOpen,
+    val laneColors: List<Color> = LaneColors,
+    val sustainColors: List<Color> = LaneColors,
+    val highwayImagePath: String? = null,
+    val backgroundImagePath: String? = null,
+    val customThemeName: String? = null
 )
 
 fun visualThemePalette(id: VisualThemeId): VisualThemePalette = when (id) {
@@ -48,7 +55,74 @@ fun visualThemePalette(id: VisualThemeId): VisualThemePalette = when (id) {
         spDeckTop = Color(0xD9062436),
         spDeckMid = Color(0xF007182B),
         spDeckBottom = Color(0xFA030B17),
-        horizonFade = Color(0xFF07080F)
+        horizonFade = Color(0xFF07080F),
+        flameColor = Color(0xFFFF9824)
+    )
+    VisualThemeId.GH3_CLASSIC -> VisualThemePalette(
+        id = id,
+        background = Color(0xFF050507),
+        surface = Color(0xFF141418),
+        surfaceHigh = Color(0xFF202026),
+        surfaceBorder = Color(0xFF4A4E59),
+        accent = Color(0xFFFF9D2E),
+        accentSecondary = Color(0xFFFF4638),
+        deckTop = Color(0xDC0B0C10),
+        deckMid = Color(0xF208090C),
+        deckBottom = Color(0xFC040406),
+        railColor = Color(0xFFC8CED8), // Chrome metallic GH3 rails
+        starPowerColor = Color(0xFF5CF2FF),
+        spDeckTop = Color(0xDC082230),
+        spDeckMid = Color(0xF0061724),
+        spDeckBottom = Color(0xFC030B12),
+        horizonFade = Color(0xFF050507),
+        flameColor = Color(0xFFFF7D12),
+        laneColors = listOf(
+            Color(0xFF2AD94B),
+            Color(0xFFFF2E3B),
+            Color(0xFFFFDE2E),
+            Color(0xFF2689FF),
+            Color(0xFFFF881A)
+        ),
+        sustainColors = listOf(
+            Color(0xFF39FF62),
+            Color(0xFFFF4D58),
+            Color(0xFFFFEA52),
+            Color(0xFF52A8FF),
+            Color(0xFFFFA040)
+        )
+    )
+    VisualThemeId.GHWOR_STEEL -> VisualThemePalette(
+        id = id,
+        background = Color(0xFF07080B),
+        surface = Color(0xFF151821),
+        surfaceHigh = Color(0xFF222733),
+        surfaceBorder = Color(0xFF5E697E),
+        accent = Color(0xFFBBD6FF),
+        accentSecondary = Color(0xFFFF7A2E),
+        deckTop = Color(0xDC11141B),
+        deckMid = Color(0xF00A0C11),
+        deckBottom = Color(0xFC040507),
+        railColor = Color(0xFFE0E6F0), // Brushed steel sidebars
+        starPowerColor = Color(0xFF75F5FF),
+        spDeckTop = Color(0xDC122C42),
+        spDeckMid = Color(0xF00B1C2E),
+        spDeckBottom = Color(0xFC040D18),
+        horizonFade = Color(0xFF07080B),
+        flameColor = Color(0xFFFF9B26),
+        laneColors = listOf(
+            Color(0xFF3AE86B),
+            Color(0xFFF53649),
+            Color(0xFFFFDF38),
+            Color(0xFF2988FF),
+            Color(0xFFFF821E)
+        ),
+        sustainColors = listOf(
+            Color(0xFF59F584),
+            Color(0xFFFF5968),
+            Color(0xFFFFE969),
+            Color(0xFF5AA8FF),
+            Color(0xFFFFA052)
+        )
     )
     VisualThemeId.SYNTHWAVE -> VisualThemePalette(
         id = id,
@@ -132,12 +206,45 @@ private val FretPulseShapes = Shapes(
     large = RoundedCornerShape(20.dp)
 )
 
+fun resolveVisualThemePalette(
+    baseId: VisualThemeId,
+    customTheme: CloneHeroTheme?
+): VisualThemePalette {
+    val base = visualThemePalette(baseId)
+    if (customTheme == null) return base
+    val laneColors = customTheme.laneColorsArgb.map { Color(it) }
+    val sustainColors = customTheme.sustainColorsArgb.map { Color(it) }
+    val accent = customTheme.accentArgb?.let { Color(it) } ?: base.accent
+    val starPower = customTheme.starPowerArgb?.let { Color(it) } ?: base.starPowerColor
+    val rail = customTheme.railArgb?.let { Color(it) } ?: base.railColor
+    val flame = customTheme.flameArgb?.let { Color(it) } ?: base.flameColor
+    val openCol = customTheme.openNoteColorArgb?.let { Color(it) } ?: base.openNoteColor
+    val deckTop = customTheme.deckTopArgb?.let { Color(it).copy(alpha = 0.88f) } ?: base.deckTop
+    val deckBot = customTheme.deckBottomArgb?.let { Color(it).copy(alpha = 0.98f) } ?: base.deckBottom
+    return base.copy(
+        accent = accent,
+        starPowerColor = starPower,
+        railColor = rail,
+        flameColor = flame,
+        openNoteColor = openCol,
+        deckTop = deckTop,
+        deckMid = deckTop.copy(alpha = 0.94f),
+        deckBottom = deckBot,
+        laneColors = if (laneColors.size == 5) laneColors else base.laneColors,
+        sustainColors = if (sustainColors.size == 5) sustainColors else base.sustainColors,
+        highwayImagePath = customTheme.highwayImagePath,
+        backgroundImagePath = customTheme.backgroundImagePath,
+        customThemeName = customTheme.name
+    )
+}
+
 @Composable
 fun FretPulseTheme(
     visualThemeId: VisualThemeId = VisualThemeId.CYBER_NEON,
+    activeCustomTheme: CloneHeroTheme? = null,
     content: @Composable () -> Unit
 ) {
-    val palette = visualThemePalette(visualThemeId)
+    val palette = resolveVisualThemePalette(visualThemeId, activeCustomTheme)
     val colorScheme = darkColorScheme(
         primary = palette.accent,
         onPrimary = palette.background,
